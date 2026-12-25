@@ -3312,6 +3312,67 @@ fn modal_confirm(kind: &crate::app::ConfirmKind, cx: &mut Context<LfemApp>) -> S
     panel_sized(dialog_w(), None, ic::WARN, kind.title(), kind.sub(), body, footer, Layer::Modal, cx)
 }
 
+/// RUI6：关于页「更新」行——状态说明 + 「获取更新」按钮（仅此按钮触发联网查询 GitHub Releases），
+/// 发现新版本时追加「查看 Release」按钮（打开 Release 页面）。
+fn about_update_row(app: &LfemApp, cx: &mut Context<LfemApp>) -> Div {
+    use crate::app::{UpdateFail, UpdateState};
+    let version = env!("CARGO_PKG_VERSION");
+    let (text, tone) = match &app.about_update {
+        UpdateState::Idle => (ts("ui.about.update_idle").to_string(), muted()),
+        UpdateState::Checking => (ts("ui.about.update_checking").to_string(), muted()),
+        UpdateState::UpToDate { tag } => (t("ui.about.update_latest", &[("tag", tag)]), success()),
+        UpdateState::Available { tag, .. } => (
+            t("ui.about.update_available", &[("tag", tag), ("version", version)]),
+            primary(),
+        ),
+        UpdateState::Failed { kind, detail } => {
+            let txt = match kind {
+                UpdateFail::Auth => t("ui.about.update_failed_auth", &[("detail", detail)]),
+                UpdateFail::Parse => t("ui.about.update_failed_parse", &[("detail", detail)]),
+                UpdateFail::Other => t("ui.about.update_failed", &[("detail", detail)]),
+            };
+            (txt, error())
+        }
+    };
+    let mut row = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(10.))
+        .w_full()
+        .py(px(5.))
+        .border_b_1()
+        .border_color(rgb(line_soft()))
+        .child(
+            div()
+                .flex_none()
+                .w(px(84.))
+                .text_size(px(fs_xs()))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(primary()))
+                .child(ts("ui.about.update_label")),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_size(px(fs_xs()))
+                .text_color(rgb(tone))
+                .line_height(px(20.))
+                .child(text),
+        );
+    if matches!(app.about_update, UpdateState::Available { .. }) {
+        row = row.child(
+            btn_sm("btn-about-release", ts("ui.about.update_view"), BtnKind::Normal)
+                .on_click(cx.listener(LfemApp::about_open_release)),
+        );
+    }
+    row.child(
+        btn_sm("btn-about-update", ts("ui.about.update_btn"), BtnKind::Normal)
+            .on_click(cx.listener(LfemApp::about_check_update)),
+    )
+}
+
 /// R10：关于页重排——上半部两列字段（项目地址可点击跳转），下半部长段算法说明默认收进折叠区，
 /// 底部三项操作：打开项目主页 / 复制版本信息 / 查看许可证全文。
 fn modal_about(app: &LfemApp, cx: &mut Context<LfemApp>) -> Stateful<Div> {
@@ -3323,6 +3384,7 @@ fn modal_about(app: &LfemApp, cx: &mut Context<LfemApp>) -> Stateful<Div> {
         .w_full()
         .child(about_row(ts("ui.about.app_label"), ts("ui.about.app_value")))
         .child(about_row(ts("ui.about.ver_label"), &t("ui.about.ver_value", &[("version", &(version).to_string())])))
+        .child(about_update_row(app, cx))
         .child(about_row(ts("ui.about.license_label"), ts("ui.about.license_value")))
         .child(
             div()

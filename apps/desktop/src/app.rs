@@ -398,6 +398,52 @@ pub struct LogEntry {
     pub text: String,
 }
 
+/// 关于页「获取更新」的状态机（RUI6：默认 Idle，仅用户点击后查询 GitHub Releases 最新版本）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum UpdateState {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate {
+        tag: String,
+    },
+    Available {
+        tag: String,
+        url: String,
+    },
+    Failed {
+        kind: UpdateFail,
+        detail: String,
+    },
+}
+
+/// 获取更新失败的分类（决定界面用哪条词条与提示）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateFail {
+    /// 401/403/404：私有仓库、不存在、限流或 Token 无效
+    Auth,
+    /// 响应不是预期 JSON（字段缺失 / 非法）
+    Parse,
+    /// 网络错误、HTTP 5xx、线程启动失败等
+    Other,
+}
+
+/// 「获取更新」查询的仓库：默认 `lfem_platform::update::DEFAULT_REPO`，可用 `LFEM_UPDATE_REPO` 覆盖（测试 / 分支构建）。
+pub(crate) fn update_repo() -> String {
+    std::env::var("LFEM_UPDATE_REPO")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| lfem_platform::update::DEFAULT_REPO.to_string())
+}
+
+/// 私有仓库查询用的只读 Token：`LFEM_GITHUB_TOKEN` 优先，其次 `GITHUB_TOKEN`；只被本次请求使用，不落盘、不进日志。
+fn update_token() -> Option<String> {
+    ["LFEM_GITHUB_TOKEN", "GITHUB_TOKEN"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()))
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum LogFilter {
     All,
@@ -650,6 +696,10 @@ pub struct LfemApp {
     pub(crate) settings_orig: Option<Appearance>,
     /// 关于页「算法与实现细节」是否展开（R10：默认收起）
     pub(crate) about_details_open: bool,
+    /// 关于页「获取更新」状态（RUI6：用户点击后查询 GitHub Releases 最新版本）
+    pub(crate) about_update: UpdateState,
+    /// 获取更新工作线程回传通道（`on_tick` 轮询）
+    pub(crate) update_rx: Option<Receiver<std::result::Result<lfem_platform::update::ReleaseInfo, AppError>>>,
     /// 文件队列按状态筛选（R06）
     pub(crate) file_filter: FileFilter,
 }
@@ -974,6 +1024,8 @@ impl LfemApp {
             vault_fail_seq: 0,
             settings_orig: None,
             about_details_open: false,
+            about_update: UpdateState::Idle,
+            update_rx: None,
             file_filter: FileFilter::All,
         };
         // R03：口令强度条与二次确认错误随输入实时刷新（TextInput 的每次修改都会 notify 自身）
@@ -2067,6 +2119,74 @@ impl LfemApp {
         cx.notify();
     }
 
+    /// RUI6：关于页「获取更新」——用户主动点击后查询 GitHub Releases 最新版本。
+    /// 这是应用内唯一的网络请求；同一时刻只跑一个工作线程（结果由 `on_tick` 轮询回填）。
+    pub(crate) fn about_check_update(&mut self, _: &ClickEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if self.update_rx.is_some() {
+            return;
+        }
+        self.about_update = UpdateState::Checking;
+        let repo = update_repo();
+        let token = update_token();
+        let agent = format!("LFEM-Desktop/{}", env!("CARGO_PKG_VERSION"));
+        let (tx, rx) = mpsc::channel();
+        self.update_rx = Some(rx);
+        let spawned = std::thread::Builder::new().name("lfem-update".to_string()).spawn(move || {
+            let out = lfem_platform::update::latest_release(&repo, token.as_deref(), &agent);
+            let _ = tx.send(out);
+        });
+        if let Err(e) = spawned {
+            self.update_rx = None;
+            let detail = e.to_string();
+            let msg = t("ui.about.update_failed", &[("detail", &detail)]);
+            self.push_log(Level::Warn, msg);
+            self.about_update = UpdateState::Failed { kind: UpdateFail::Other, detail };
+        }
+        cx.notify();
+    }
+
+    /// RUI6：关于页「查看 Release」——打开最新 Release 页面（地址已在平台层限定为 github.com 的 https 链接）
+    pub(crate) fn about_open_release(&mut self, _: &ClickEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        if let UpdateState::Available { url, .. } = &self.about_update {
+            let url = url.clone();
+            if url.starts_with("https://github.com/") {
+                cx.open_url(&url);
+            }
+        }
+    }
+
+    /// RUI6：把「获取更新」工作线程的结果落成界面状态并写日志
+    fn apply_update(
+        &mut self,
+        res: std::result::Result<lfem_platform::update::ReleaseInfo, AppError>,
+        cx: &mut Context<Self>,
+    ) {
+        let current = env!("CARGO_PKG_VERSION");
+        self.about_update = match res {
+            Ok(info) => {
+                let tag = info.tag.clone();
+                if lfem_platform::update::version_is_newer(&tag, current) {
+                    let url = info.page_url(&update_repo());
+                    self.push_log(Level::Ok, t("ui.about.update_available", &[("tag", &tag), ("version", current)]));
+                    UpdateState::Available { tag, url }
+                } else {
+                    self.push_log(Level::Info, t("ui.about.update_latest", &[("tag", &tag)]));
+                    UpdateState::UpToDate { tag }
+                }
+            }
+            Err(e) => {
+                let (kind, msg) = match e.code {
+                    Code::Auth => (UpdateFail::Auth, t("ui.about.update_failed_auth", &[("detail", &e.msg)])),
+                    Code::Format => (UpdateFail::Parse, t("ui.about.update_failed_parse", &[("detail", &e.msg)])),
+                    _ => (UpdateFail::Other, t("ui.about.update_failed", &[("detail", &e.msg)])),
+                };
+                self.push_log(Level::Warn, msg);
+                UpdateState::Failed { kind, detail: e.msg }
+            }
+        };
+        cx.notify();
+    }
+
     fn m_export_log(&mut self, _: &ClickEvent, w: &mut Window, cx: &mut Context<Self>) {
         self.dismiss_menu(w, cx);
         self.export_log();
@@ -2821,6 +2941,22 @@ impl LfemApp {
                         self.push_log(Level::Err, ts("app.err.wa_thread_no_result"));
                         changed = true;
                     }
+                }
+            }
+        }
+        // 关于页「获取更新」工作线程结果（RUI6）
+        if let Some(rx) = self.update_rx.take() {
+            match rx.try_recv() {
+                Ok(res) => {
+                    self.apply_update(res, cx);
+                    changed = true;
+                }
+                Err(TryRecvError::Empty) => self.update_rx = Some(rx),
+                Err(TryRecvError::Disconnected) => {
+                    let detail = "worker exited without a result".to_string();
+                    self.push_log(Level::Warn, t("ui.about.update_failed", &[("detail", &detail)]));
+                    self.about_update = UpdateState::Failed { kind: UpdateFail::Other, detail };
+                    changed = true;
                 }
             }
         }

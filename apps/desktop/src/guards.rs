@@ -1615,6 +1615,34 @@ mod source_checks {
             assert!(about.contains(tok), "modal_about 缺少 `{tok}`（R10）");
         }
         assert!(v.contains("fn modal_license("), "缺少许可证全文弹窗 modal_license（R10）");
+        // RUI6：关于页「获取更新」行——按钮触发查询 GitHub Releases 最新版本，结果由状态机驱动
+        let upd = block_from(&v, "fn about_update_row(");
+        for tok in [
+            "ui.about.update_label", "ui.about.update_btn", "btn-about-update", "about_check_update",
+            "ui.about.update_view", "btn-about-release", "about_open_release",
+        ] {
+            assert!(upd.contains(tok), "关于页更新行缺少 `{tok}`（RUI6）");
+        }
+        assert!(about.contains("about_update_row("), "modal_about 未挂关于页更新行（RUI6）");
+        let a = code_of("app.rs");
+        for tok in [
+            "fn about_check_update",
+            "fn apply_update",
+            "lfem_platform::update::latest_release",
+            "update_rx",
+            "LFEM_UPDATE_REPO",
+            "LFEM_GITHUB_TOKEN",
+            "cx.open_url(&url)",
+        ] {
+            assert!(a.contains(tok), "app.rs 缺少获取更新逻辑 `{tok}`（RUI6）");
+        }
+        let platform = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/lfem-platform/src/update.rs"),
+        )
+        .expect("读取 lfem-platform/src/update.rs 失败");
+        for tok in ["api.github.com", "/releases/latest", "DEFAULT_REPO", "MAX_BODY", "WINHTTP_FLAG_SECURE", "version_is_newer", "https://github.com/"] {
+            assert!(platform.contains(tok), "platform update.rs 缺少 `{tok}`（RUI6）");
+        }
         let links: Vec<&str> = v.lines().filter(|l| l.contains("link(")).collect();
         assert_eq!(links.len(), 1, "views.rs 的文字链接应只用于外部跳转（R11），实际 {} 处：\n{}", links.len(), links.join("\n"));
         assert!(links[0].contains("lnk-about-home"), "唯一的文字链接应是项目主页外链，实际：{}", links[0]);
