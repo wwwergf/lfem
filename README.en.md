@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English**
 
-**Full-stack Rust · Native desktop · Completely offline** — file encryption, OpenPGP interoperability, a hardware-key-protected vault, and tamper-evident auditing, all inside one Windows native app that never touches the network.
+**Full-stack Rust · Native desktop · Offline by default** — file encryption, OpenPGP interoperability, a hardware-key-protected vault, and tamper-evident auditing, all inside one Windows native app that stays offline unless you explicitly click "Get updates" in About to query GitHub Releases.
 
 LFEM drives both the `lfem` command-line tool and the GPUI desktop app `lfem-desktop` from a single Rust core: files are encrypted and decrypted on the local machine only, with no accounts, cloud services, or browser engine. It is built for individuals and teams protecting sensitive files, and it ships auditable format specifications, a threat model, and test evidence that stand up to scrutiny.
 
@@ -16,9 +16,10 @@ LFEM drives both the `lfem` command-line tool and the GPUI desktop app `lfem-des
 
 ## Why LFEM
 
-### 1. Local-first, zero network surface
+### 1. Local-first, with a single user-initiated network egress
 
-- Makes no network requests: no accounts, no cloud sync, no telemetry, no online update checks. The status bar permanently reads "local offline computation · files never uploaded".
+- Offline by default: no accounts, no cloud sync, no telemetry, no automatic update checks. Startup, encryption, decryption, the Vault, and auditing make no network requests at all, and the status bar permanently reads "local offline computation · files never uploaded".
+- The only network egress is the **Get updates** button in About: only after you click it, the app calls `https://api.github.com/repos/wwwergf/lfem/releases/latest` through system WinHTTP to read Release version metadata (new version / up to date / failure reason). **No files, passphrases, or keys are ever uploaded.** The repository is public, so anonymous checks work; for rate limits or a private fork, set a read-only token in the `LFEM_GITHUB_TOKEN` environment variable (sent only in that request's header, never written to disk or logs); `LFEM_UPDATE_REPO` can point the check at another repository for testing or fork builds.
 - Files, passphrases, and key material only ever move between local memory and local disk. The config directory defaults to `%APPDATA%\LFEM` (override with `LFEM_HOME`).
 
 ### 2. Full-stack Rust, native instead of a web shell
@@ -98,14 +99,15 @@ Envelope D: WebAuthn PRF output ── HKDF-SHA256 ──► KEK_w ────�
 - **Result drawer**: batch results, errors, and verification details appear in a bottom drawer of the main pane, ready to copy or archive; Esc closes layer by layer.
 - **One-screen onboarding**: the first launch presents a single screen of core promises; revisit it any time via "Help → Quick start…".
 - **Complete modal family**: encrypt options, key generation/inspection, tools, about, glossary, and more share one centered narrow-card pattern. Vault, Audit, and Log are persistent main-pane views rather than modals.
-- Light/dark themes, disable-able motion (`reduce_motion` skips frames entirely), instant zh-CN / en-US switching (847×2 entries), custom-drawn inputs with selection and IME support, file-row context menus and `Shift+F10`, tiered destructive actions with undoable deletion, and inline errors next to the field that caused them.
+- **"Get updates" in About**: one click queries the latest GitHub Release and shows the result inline (checking / up to date / new version with a View release button / failure reason). This is the app's only network operation.
+- Light/dark themes, disable-able motion (`reduce_motion` skips frames entirely), instant zh-CN / en-US switching (857×2 entries), custom-drawn inputs with selection and IME support, file-row context menus and `Shift+F10`, tiered destructive actions with undoable deletion, and inline errors next to the field that caused them.
 - Windows integration: native file dialogs, Credential Manager, DPAPI, and HKCU context-menu entries (no admin rights required, clean uninstall). The GUI subsystem starts with **no black console window**.
 - Both the in-app logo and the exe / taskbar icon are embedded (theme-aware transparent-background logos for light/dark, and a multi-size `.ico` resource compiled into the exe).
 
 ### 11. Engineering discipline turned into executable guardrails
 
 - **39 source guards** encode design constraints: colors, type, radii, and shadows may only come from theme tokens; motion may only use declarative slots; strings may only come from the bilingual dictionary; overlays must return focus; drop listeners must be attached to the correct element; logo assets and the exe icon must be the specified files. Conventions fail the test suite the moment they are broken.
-- **202 automated tests pass**, and `cargo check --workspace --all-targets` is warning-free: core algorithms 94, GnuPG interop 4, platform 10, CLI 11, i18n 7, desktop 73 (including 39 guards), fuzzer self-test 3.
+- **207 automated tests pass**, and `cargo check --workspace --all-targets` is warning-free: core algorithms 94, GnuPG interop 4, platform 15 (including 5 for update parsing / validation / version comparison), CLI 11, i18n 7, desktop 73 (including 39 guards), fuzzer self-test 3.
 - **Deterministic fuzzer**: 10 parser targets, a public corpus builder, and replayable crash samples. A self-audit fixed one multi-byte Armor panic; three re-run rounds totaled **124,600 executions with zero crashes**.
 - **Closed-loop security audit**: a systematic audit on 2026-12-24 found 17 issues (4 High/Medium + 13 Low), all fixed with 29 new regression tests covering path traversal, temp-file races, audit length limits, credential-record integrity, file-lock concurrency, and CLI hardening.
 - **Docs kept in sync with the implementation**: format spec, threat model, security audit, design system, i18n plan, and test matrix can all be verified independently.
@@ -124,7 +126,8 @@ Envelope D: WebAuthn PRF output ── HKDF-SHA256 ──► KEK_w ────�
 | Integrity | Streaming SHA-256; chunked Merkle root and inclusion proof generation/verification |
 | Automation | Full-feature CLI, stable exit codes, `--json` output, cancellable tasks with failure cleanup |
 | Desktop | GPUI + D3D11 native UI, 4-state drag feedback, queue progress/ETA, result drawer, bilingual UI, light/dark themes, context menus |
-| Security testing | 202 tests, 39 source guards, 10-target fuzzer, zero `unsafe` in the core library, pure-Rust parsers |
+| Security testing | 207 tests, 39 source guards, 10-target fuzzer, zero `unsafe` in the core library, pure-Rust parsers |
+| Get updates | On-demand GitHub latest-Release query from About; shows the new version and opens the Release page; never downloads or auto-installs |
 
 ---
 
@@ -133,8 +136,8 @@ Envelope D: WebAuthn PRF output ── HKDF-SHA256 ──► KEK_w ────�
 | Path | Artifact | Responsibility |
 | --- | --- | --- |
 | `crates/lfem-core` | library | Pure algorithms: LFEM v3 container, streaming AEAD & KDF, Merkle tree & proofs, OpenPGP subset, Vault, audit chain, WebAuthn verification & PRF derivation, file locks |
-| `crates/lfem-platform` | library | Windows platform calls: Credential Manager, DPAPI, HKCU context menu, config paths, native `webauthn.dll` wrapper |
-| `crates/lfem-i18n` | library | Zero-dependency string catalog (std only): 847 zh-CN and 847 en-US entries, compiled in, with detection/interpolation/fallback |
+| `crates/lfem-platform` | library | Windows platform calls: Credential Manager, DPAPI, HKCU context menu, config paths, native `webauthn.dll` wrapper, `winhttp.dll` update check (the only network egress) |
+| `crates/lfem-i18n` | library | Zero-dependency string catalog (std only): 857 zh-CN and 857 en-US entries, compiled in, with detection/interpolation/fallback |
 | `crates/lfem-cli` | `lfem.exe` | All subcommands: container / integrity / OpenPGP / Vault / audit / context menu |
 | `crates/lfem-fuzz` | `lfem-fuzz.exe` | Deterministic mutation fuzzer (10 parser targets; corpus/crash/digest written to disk) |
 | `apps/desktop` | `lfem-desktop.exe` | GPUI 0.3 + D3D11 native desktop shell, theme/motion/component kit, guard tests and design system |
@@ -145,6 +148,22 @@ Dependency direction is clean: `lfem-core` makes no OS calls; platform differenc
 ---
 
 ## Getting started
+
+Requirements: **Windows 10/11 x64** and a stable Rust toolchain. The repo's `.cargo/config.toml` routes build artifacts to `E:/lfem-build` (a convention from the original author's machine); edit or remove that section to use the default `target/`.
+
+```bash
+# Build core + CLI + fuzzer + shader tool (the default set excludes the GPUI desktop app)
+cargo build --release
+
+# CLI artifacts
+E:/lfem-build/target/release/lfem.exe --help
+
+# Desktop app (precompile GPUI shaders first — see apps/desktop/README.md)
+cargo build --release -p lfem-desktop
+E:/lfem-build/target/release/lfem-desktop.exe
+```
+
+> The desktop exe/taskbar icon is compiled from `icon.rc` by `apps/desktop/build.rs` (the GNU toolchain needs `windres` on PATH; the MSVC toolchain needs `rc.exe`).
 
 ### CLI quick tour
 
@@ -185,7 +204,7 @@ Exit codes: `0` success; `2` usage error; `3` authentication/passphrase error; `
 ### Tests and fuzzing
 
 ```bash
-cargo test --workspace              # 202 tests (core, interop, platform, CLI, i18n, desktop, fuzz self-test)
+cargo test --workspace              # 207 tests (core, interop, platform, CLI, i18n, desktop, fuzz self-test)
 cargo test -p lfem-desktop guards   # 39 design & i18n source guards
 cargo check --workspace --all-targets
 
@@ -209,6 +228,7 @@ lfem-fuzz --target armor --replay <sample.bin>
 | Memory & temp files | Sensitive intermediates are zeroized early via `Zeroizing`; temp files use exclusive random names, atomic replace, and failure cleanup; decrypted output never escapes the input directory by default |
 | Parser surface | No WebView or JS runtime; pure-Rust parsers plus fuzzing; hard caps on KDF parameters and header lengths |
 | Downgrade & policy | Weak algorithms, short keys, and expired certificates are rejected by default; compatibility switches must be explicit and are logged; unknown enum values are rejected rather than guessed (`E_UNSUPPORTED`) |
+| Network & updates | Only the user-clicked Get updates action in About contacts `api.github.com` via WinHTTP; TLS is verified by the OS; responses are capped at 512 KiB and validated as untrusted JSON; Release links must use the `https://github.com/` prefix; tokens come from the environment only |
 
 Cryptographic primitives come from RustCrypto (`aes-gcm`, `argon2`, `pbkdf2`, `rsa`, `p256`, `sha2`, `hmac`, `hkdf`, `zeroize`, and friends).
 
@@ -221,7 +241,7 @@ Cryptographic primitives come from RustCrypto (`aes-gcm`, `argon2`, `pbkdf2`, `r
 - **Locks and anchors are advisory**: the Vault and audit cross-process locks can reject concurrent writes from another LFEM instance, but they are not kernel-enforced mandatory locks. A local Vault anchor cannot prevent whole-machine rollback; send anchors off-box for high-assurance scenarios.
 - **Memory boundary**: unlocked master/private keys live in process memory. `zeroize` can only scrub discarded buffers; it cannot defend against a same-user debugger or hibernation dumps. Passphrases passed on the clipboard or command line may be observed by same-machine observers (the CLI warns on plaintext passphrase arguments).
 - **WebAuthn environment dependency**: PRF requires Windows API ≥ v8, and some Windows Hello assertions may not return PRF output (clear error, suggesting passphrase or OS KEK instead). System security prompts cannot be automated, so related checks need manual verification. The cause of the desktop process exiting after a successful WebAuthn unlock has not been pinned down yet and is still under investigation.
-- **Delivery form**: no installer, code signing, or auto-update yet; no `cargo audit` / SBOM archive; fuzzing is not coverage-guided yet (no libFuzzer / Sanitizer Coverage target).
+- **Delivery form**: no installer, code signing, or auto-update yet (Get updates only queries and displays the latest GitHub Release version and offers a link to the Release page — it never downloads or installs anything); no `cargo audit` / SBOM archive; fuzzing is not coverage-guided yet (no libFuzzer / Sanitizer Coverage target).
 - **GUI framework**: GPUI 0.3's upstream API is still evolving quickly; the shell's custom-drawn inputs (caret, selection, UTF-16 indexing, IME) deserve focused attention during audits.
 
 See [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) §7 and [`docs/AUDIT.md`](docs/AUDIT.md) §8 for the full lists.
@@ -243,5 +263,5 @@ See [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) §7 and [`docs/AUDIT.md`](doc
 ## Project status
 
 - Version `0.3.0`, targeting Windows 10/11 x64. Core capabilities, CLI, desktop app, and the test suite are all implemented and verified.
-- `cargo test --workspace`: **202 passed**; `cargo test -p lfem-desktop`: **73 passed** (including 39 guards); `cargo check --workspace --all-targets`: zero warnings.
-- License: MIT (see the `license` field in `Cargo.toml`).
+- `cargo test --workspace`: **207 passed**; `cargo test -p lfem-desktop`: **73 passed** (including 39 guards); `cargo check --workspace --all-targets`: zero warnings.
+- License: MIT (full text in [`LICENSE`](LICENSE); the `license` field in `Cargo.toml` also reads MIT).

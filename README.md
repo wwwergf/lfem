@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md)
 
-**Rust 全栈 · 原生桌面 · 完全离线** —— 把「文件加密、OpenPGP 互通、硬件密钥保护的密钥库、防篡改审计」装进一个不联网的 Windows 原生应用。
+**Rust 全栈 · 原生桌面 · 默认离线** —— 把「文件加密、OpenPGP 互通、硬件密钥保护的密钥库、防篡改审计」装进一个默认不联网的 Windows 原生应用；唯一的联网出口，是你在「关于 → 更新 → 获取更新」里主动点击查询 GitHub Releases 版本。
 
 LFEM 用同一套 Rust 核心同时驱动命令行 `lfem` 与 GPUI 桌面端 `lfem-desktop`：文件只在本机加解密，不依赖账号、云服务或浏览器内核。它既适合个人与团队保护敏感文件，也提供可审计的格式规格、威胁模型与测试证据，经得起较真。
 
@@ -14,9 +14,10 @@ LFEM 用同一套 Rust 核心同时驱动命令行 `lfem` 与 GPUI 桌面端 `lf
 
 ## 为什么是 LFEM
 
-### 1. 本地优先，没有网络面
+### 1. 本地优先，只有一个用户触发的联网出口
 
-- 不发起网络请求：无账号、无云同步、无遥测、无在线更新检查；状态栏常驻「本机离线运算 · 文件不上传」。
+- 默认不联网：无账号、无云同步、无遥测、无自动更新检查；启动、加解密、密钥库、审计全程不发起任何网络请求，状态栏常驻「本机离线运算 · 文件不上传」。
+- 唯一联网出口：关于页的「获取更新」按钮，由你主动点击后经系统 WinHTTP 访问 `https://api.github.com/repos/wwwergf/lfem/releases/latest`，只读取 Release 版本元数据（显示新版本号 / 已是最新 / 失败原因），**不上传任何文件、口令或密钥**。仓库已公开，匿名即可查询；若遇限流或改为私有，可在环境变量 `LFEM_GITHUB_TOKEN` 提供只读 Token（只在本次请求头中使用，不落盘、不进日志）；也可用 `LFEM_UPDATE_REPO` 指向别的仓库（便于测试或分支构建）。
 - 文件、口令、密钥材料只在本机内存与磁盘间流转；配置目录默认 `%APPDATA%\LFEM`（可用 `LFEM_HOME` 覆盖）。
 
 ### 2. 全栈 Rust，原生而非网页壳
@@ -96,14 +97,15 @@ Vault 不直接保存「用口令加密的私钥」，而是用一把只在解�
 - **结果抽屉**：批处理结果、错误与校验信息在主面板底部抽屉呈现，可复制、可留档；Esc 按层级逐层关闭。
 - **一屏上手引导**：首次启动用一屏说明核心承诺，之后可从「帮助 → 快速上手…」重看。
 - **完整弹窗族**：加密选项、生成/查看密钥、工具、关于、名词解释等统一居中窄卡；密钥库、审计、日志是常驻主面板视图而非弹窗。
-- 亮 / 暗双主题、可关闭动效（`reduce_motion` 不排帧）、zh-CN / en-US 双语（847×2 词条）即时切换、自绘输入控件支持选区与 IME、文件行右键菜单与 `Shift+F10`、破坏性操作分级与可撤销删除、提示与错误就近报错。
+- **关于页「获取更新」**：点击后查询 GitHub 最新 Release，就近显示「正在获取 / 已是最新 / 发现新版本 + 查看 Release / 失败原因」；这是全应用唯一的联网操作。
+- 亮 / 暗双主题、可关闭动效（`reduce_motion` 不排帧）、zh-CN / en-US 双语（857×2 词条）即时切换、自绘输入控件支持选区与 IME、文件行右键菜单与 `Shift+F10`、破坏性操作分级与可撤销删除、提示与错误就近报错。
 - Windows 集成：系统原生文件对话框、凭据管理器、DPAPI、HKCU 右键菜单（免管理员安装，可完整卸载）；GUI 子系统启动**不弹黑色控制台窗口**。
 - 品牌图标与 exe / 任务栏图标均已内嵌（亮/暗主题各一套透明底 Logo，多尺寸 `.ico` 资源编进 exe）。
 
 ### 11. 把工程纪律变成可执行的护栏
 
 - **39 条源码守卫**固化设计约束：颜色/字号/圆角/阴影只能来自主题令牌，动效只能走声明式槽位，词条只能来自双语词库，浮层必须归还焦点，拖放监听必须挂在正确落点，图标资源与 exe 图标必须为指定文件……把「约定」变成编译后立刻失败的测试。
-- **202 个自动化测试全绿**、`cargo check --workspace --all-targets` 零警告：核心算法 94、GnuPG 互操作 4、平台层 10、CLI 11、i18n 7、桌面端 73（含 39 条守卫）、模糊器自检 3。
+- **207 个自动化测试全绿**、`cargo check --workspace --all-targets` 零警告：核心算法 94、GnuPG 互操作 4、平台层 15（含获取更新的解析 / 校验 / 版本比较 5 条）、CLI 11、i18n 7、桌面端 73（含 39 条守卫）、模糊器自检 3。
 - **确定性模糊测试器**：10 个解析目标、公开语料构造与可回放崩溃样本；系统自审后修复 1 个 Armor 多字节 panic，复测三轮累计 **124 600 次执行、0 崩溃**。
 - **安全审计闭环**：2026-12-24 的系统性安全审计发现 17 项问题（4 项 High/Medium + 13 项 Low），全部修复并新增 29 个回归测试，覆盖路径穿越、临时文件竞态、审计限长、凭证记录完整性、文件锁并发、CLI 加固等。
 - **文档与实现同步**：格式规格、威胁模型、安全审计、设计系统、国际化方案与测试矩阵均可独立复核。
@@ -122,7 +124,8 @@ Vault 不直接保存「用口令加密的私钥」，而是用一把只在解�
 | 完整性 | 流式 SHA-256；分块 Merkle 根与包含证明的生成/验证 |
 | 自动化 | 全功能 CLI、稳定退出码、`--json` 输出、可取消任务与失败清理 |
 | 桌面端 | GPUI + D3D11 原生界面、拖放四态反馈、队列进度/ETA、结果抽屉、多语言、亮暗主题、右键菜单 |
-| 安全测试 | 202 个测试、39 条源码守卫、10 目标模糊器、核心库零 `unsafe`、纯 Rust 解析器 |
+| 安全测试 | 207 个测试、39 条源码守卫、10 目标模糊器、核心库零 `unsafe`、纯 Rust 解析器 |
+| 获取更新 | 关于页主动点击查询 GitHub 最新 Release；显示新版本号并可打开 Release 页面；不下载、不自动安装 |
 
 ---
 
@@ -131,8 +134,8 @@ Vault 不直接保存「用口令加密的私钥」，而是用一把只在解�
 | 路径 | 产物 | 职责 |
 | --- | --- | --- |
 | `crates/lfem-core` | 库 | 纯算法：LFEM v3 容器、流式 AEAD 与 KDF、Merkle 树与证明、OpenPGP 子集、Vault、审计链、WebAuthn 校验与 PRF 派生、文件锁 |
-| `crates/lfem-platform` | 库 | Windows 平台调用：凭据管理器、DPAPI、HKCU 右键菜单、配置路径、`webauthn.dll` 原生封装 |
-| `crates/lfem-i18n` | 库 | 零依赖词条库（仅 std）：zh-CN / en-US 各 847 条，编译期内嵌，检测/插值/回退 |
+| `crates/lfem-platform` | 库 | Windows 平台调用：凭据管理器、DPAPI、HKCU 右键菜单、配置路径、`webauthn.dll` 原生封装、`winhttp.dll` 更新查询（唯一网络出口） |
+| `crates/lfem-i18n` | 库 | 零依赖词条库（仅 std）：zh-CN / en-US 各 857 条，编译期内嵌，检测/插值/回退 |
 | `crates/lfem-cli` | `lfem.exe` | 容器 / 完整性 / OpenPGP / Vault / 审计 / 右键菜单 全部子命令 |
 | `crates/lfem-fuzz` | `lfem-fuzz.exe` | 确定性变异模糊测试器（10 个解析目标，语料/崩溃/摘要落盘） |
 | `apps/desktop` | `lfem-desktop.exe` | GPUI 0.3 + D3D11 原生桌面壳、主题/动效/组件库、守卫测试与设计系统 |
@@ -144,6 +147,21 @@ Vault 不直接保存「用口令加密的私钥」，而是用一把只在解�
 
 ## 快速开始
 
+环境要求：**Windows 10/11 x64**、Rust 稳定版工具链。仓库的 `.cargo/config.toml` 将构建产物统一放到 `E:/lfem-build`（原作者机器约定），可自行修改或删除该段以使用默认 `target/`。
+
+```bash
+# 构建核心 + CLI + fuzz + 着色器工具（默认集合不含 GPUI 桌面端）
+cargo build --release
+
+# CLI 产物
+E:/lfem-build/target/release/lfem.exe --help
+
+# 桌面端（首次请按 apps/desktop/README.md 预编译 GPUI 着色器）
+cargo build --release -p lfem-desktop
+E:/lfem-build/target/release/lfem-desktop.exe
+```
+
+> 桌面端 exe / 任务栏图标由 `apps/desktop/build.rs` 编译 `icon.rc` 内嵌（GNU 工具链需 PATH 中有 `windres`，MSVC 工具链需 `rc.exe`）。
 
 ### 命令行速览
 
@@ -184,7 +202,7 @@ lfem menu uninstall
 ### 测试与模糊测试
 
 ```bash
-cargo test --workspace              # 202 个测试（核心、互操作、平台、CLI、i18n、桌面、fuzz 自检）
+cargo test --workspace              # 207 个测试（核心、互操作、平台、CLI、i18n、桌面、fuzz 自检）
 cargo test -p lfem-desktop guards   # 39 条设计与词条源码守卫
 cargo check --workspace --all-targets
 
@@ -208,6 +226,7 @@ lfem-fuzz --target armor --replay <样本.bin>
 | 内存与临时文件 | 敏感中间值用 `Zeroizing` 尽早清零；临时文件独占随机名 + 原子替换 + 失败清理；解密输出默认不越出输入目录 |
 | 解析面 | 无 WebView / JS 运行时；纯 Rust 解析器 + 模糊测试；KDF 参数与头部长度有硬上限 |
 | 降级与政策 | 弱算法/短密钥/过期证书默认拒绝；兼容开关显式开启并留痕；未知枚举值拒绝而非猜测（`E_UNSUPPORTED`） |
+| 联网与更新 | 仅「关于 → 更新 → 获取更新」用户点击时经 WinHTTP 访问 `api.github.com`；TLS 由系统校验；响应上限 512 KiB、按不可信 JSON 校验；Release 链接只接受 `https://github.com/` 前缀；Token 只从环境变量读取 |
 
 密码学原语来自 RustCrypto（`aes-gcm`、`argon2`、`pbkdf2`、`rsa`、`p256`、`sha2`、`hmac`、`hkdf`、`zeroize` 等）。
 
@@ -220,7 +239,7 @@ lfem-fuzz --target armor --replay <样本.bin>
 - **锁与锚点是自愿型的**：Vault 与审计的跨进程锁能拒绝另一个 LFEM 实例的并发写入，但不是内核级强制锁；单机 Vault 锚点无法防整机回滚，高保证场景请把锚点外送。
 - **内存边界**：解锁后的主密钥/私钥存在于进程内存，`zeroize` 只能尽力清零已丢弃的缓冲区，无法对抗同用户调试权限或休眠转储；剪贴板与命令行参数中的口令可能被同机观察者获取（CLI 对明文口令会给出警告）。
 - **WebAuthn 依赖环境**：PRF 需要 Windows API ≥ v8，部分 Windows Hello 断言可能不返回 PRF 输出（此时会明确报错并提示改用口令或 OS KEK）；系统安全弹窗无法自动化注入，相关验证需人工完成。桌面端在 WebAuthn 成功解锁后的进程退出原因尚未定位，仍在排查。
-- **交付形态**：尚无安装包、代码签名与自动更新；未做 `cargo audit` / SBOM 归档；模糊测试尚未使用覆盖率引导（无 libFuzzer/Sanitizer Coverage 目标）。
+- **交付形态**：尚无安装包、代码签名与自动更新（「获取更新」只查询并显示 GitHub 最新 Release 版本号、提供 Release 页面入口，不下载也不自动安装）；未做 `cargo audit` / SBOM 归档；模糊测试尚未使用覆盖率引导（无 libFuzzer/Sanitizer Coverage 目标）。
 - **GUI 框架**：GPUI 0.3 上游 API 仍在快速演进；桌面壳自绘输入控件（光标、选区、UTF-16 索引、IME）在审计时应重点关注。
 
 完整清单见 [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) §7 与 [`docs/AUDIT.md`](docs/AUDIT.md) §8。
@@ -242,5 +261,5 @@ lfem-fuzz --target armor --replay <样本.bin>
 ## 项目状态
 
 - 版本 `0.3.0`，面向 Windows 10/11 x64；核心能力、CLI、桌面端与测试体系均已落地并通过验证。
-- `cargo test --workspace` **202 passed**；`cargo test -p lfem-desktop` **73 passed**（含 39 条守卫）；`cargo check --workspace --all-targets` 零警告。
-- 许可：MIT（见 `Cargo.toml` 的 `license` 字段）。
+- `cargo test --workspace` **207 passed**；`cargo test -p lfem-desktop` **73 passed**（含 39 条守卫）；`cargo check --workspace --all-targets` 零警告。
+- 许可：MIT（全文见 [`LICENSE`](LICENSE)，`Cargo.toml` 的 `license` 字段同为 MIT）。
