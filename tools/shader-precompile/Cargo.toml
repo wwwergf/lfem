@@ -1,0 +1,10 @@
+[package]
+name = "lfem-shader-precompile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "在没有 Windows SDK (fxc.exe) 的机器上用系统 d3dcompiler_47.dll 预编译 GPUI D3D11 着色器 (.cso)"
+
+[[bin]]
+name = "lfem-shader-precompile"
+path = "src/main.rs"

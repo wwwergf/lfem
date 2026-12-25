@@ -1,0 +1,30 @@
+[package]
+name = "lfem-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LFEM 核心库：流式 v3 容器、增量 Merkle 哈希、OpenPGP 公钥互通、信任根（密钥链/WebAuthn/自动锁定/轮换吊销）"
+
+[dependencies]
+aes.workspace = true
+aes-gcm.workspace = true
+argon2.workspace = true
+base64.workspace = true
+flate2.workspace = true
+hex.workspace = true
+hkdf.workspace = true
+hmac.workspace = true
+pbkdf2.workspace = true
+p256.workspace = true
+rand.workspace = true
+rsa.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+signature.workspace = true
+subtle.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

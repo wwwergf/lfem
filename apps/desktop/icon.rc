@@ -1,0 +1,5 @@
+/* LFEM desktop executable / taskbar icon (RUI5).
+ * Resource id 1 is the conventional application icon (IDI_APP_ICON) that
+ * Explorer, the taskbar and Alt+Tab pick up from lfem-desktop.exe.
+ * The multi-size .ico is generated from the user-provided UI tile artwork. */
+1 ICON "assets/icon.ico"

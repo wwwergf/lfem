@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/lfem-core",
+  "crates/lfem-platform",
+  "crates/lfem-i18n",
+  "crates/lfem-cli",
+  "crates/lfem-fuzz",
+  "tools/shader-precompile",
+  "apps/desktop",
+]
+# 桌面壳是 GPUI（apps/desktop，bin `lfem-desktop`）。gpui 依赖树很大，不放进默认集合：
+# 只想要核心库/CLI 时 `cargo build` 不会拉 gpui；要构建桌面端请显式：
+#   cargo build -p lfem-desktop --release
+# 注意：本机没有 Windows SDK / fxc.exe，GPUI 的 D3D11 着色器由 tools/shader-precompile 预编译到
+# E:/lfem-build/gpui-shaders，并通过 .cargo/config.toml 的 GPUI_SHADERS_DIR 提供给构建脚本。
+default-members = [
+  "crates/lfem-core",
+  "crates/lfem-platform",
+  "crates/lfem-i18n",
+  "crates/lfem-cli",
+  "crates/lfem-fuzz",
+  "tools/shader-precompile",
+]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+aes = "0.8"
+aes-gcm = { version = "0.10", default-features = false, features = ["aes", "alloc"] }
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+base64 = "0.22"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+hex = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+pbkdf2 = "0.12"
+p256 = { version = "0.13", features = ["ecdsa", "ecdh"] }
+rand = "0.8"
+rsa = { version = "0.9", features = ["sha2"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = { version = "0.10", features = ["oid"] }
+sha2 = "0.10"
+signature = "2"
+subtle = "2"
+zeroize = { version = "1", features = ["derive"] }
+tempfile = "3"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Networking_WindowsWebServices",
+  "Win32_Security_Credentials",
+  "Win32_Security_Cryptography",
+  "Win32_System_Memory",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# 开发/测试也用 opt-level=2：RSA 大数运算与 Argon2 在 debug 下慢一个数量级
+[profile.dev]
+opt-level = 2
+debug = 0
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 8
+strip = true

@@ -1,0 +1,23 @@
+[package]
+name = "lfem-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LFEM 本地文件加密管理器桌面端（Rust + GPUI 原生壳）"
+
+[[bin]]
+name = "lfem-desktop"
+path = "src/main.rs"
+
+[dependencies]
+lfem-core = { path = "../../crates/lfem-core" }
+lfem-platform = { path = "../../crates/lfem-platform" }
+lfem-i18n = { path = "../../crates/lfem-i18n" }
+serde_json.workspace = true
+gpui = "0.3"
+gpui_platform = "0.3"
+
+[build-dependencies]
+# RUI5：build.rs 用 embed-resource 把 assets/icon.ico 编进 exe 资源（exe / 任务栏图标）。
+# 着色器仍由 tools/shader-precompile 预编译，经 GPUI_SHADERS_DIR 注入（见仓库根 .cargo/config.toml）。
+embed-resource = "3"

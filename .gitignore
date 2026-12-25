@@ -1,0 +1,18 @@
+# WorkBuddy 工作区数据（不是缓存，不纳入版本控制）
+.workbuddy/
+
+# 一次性重构脚本与临时产物
+_*.cjs
+_*.png
+_*.tmp
+screenshots/
+node_modules/
+
+# Rust 中间产物统一放 E 盘（.cargo/config.toml：target-dir = E:/lfem-build/target，
+# 测试/fuzz/着色器产物在 E:/lfem-build/{cli-it,desktop-it,fuzz,gpui-shaders}）。
+# 以下仅兜底：防止误在本仓库内生成 target/ 或被加密样例/原子临时文件混入版本库。
+target/
+**/target/
+*.pdb
+*.lfem
+*.lfem-tmp-*

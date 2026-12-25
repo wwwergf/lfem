@@ -1,0 +1,10 @@
+[package]
+name = "lfem-i18n"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LFEM 轻量国际化：Locale 检测、嵌入资源目录与占位符插值（零第三方依赖，仅 std）"
+
+[dependencies]
+# 零依赖：只提供 `Locale` / `detect()` / `ts()` / `t()` 与编译期内嵌的 `key = value` 资源目录。
+# CLI 与桌面共用；不引入 fluent / rust-i18n 等第三方 crate（见 docs/I18N.md）。

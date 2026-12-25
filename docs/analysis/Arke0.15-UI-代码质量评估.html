@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arke 0.15.0 UI 体系代码质量评估</title>
+<style>
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface-subtle:#f7f8f7;
+  --ink:#17201c; --muted:#68736d; --line:#dfe4e1; --line-strong:#cbd3ce;
+  --green:#156b4a; --green-dark:#0e5238; --green-soft:#e7f2ec;
+  --red:#b83b35; --red-soft:#f8e9e7; --amber:#9a6418; --amber-soft:#f8eedc;
+  --blue:#356a91; --blue-soft:#e7eff5;
+  --code-bg:#0f1a16; --code-ink:#d9e6df;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;line-height:1.7;font-size:15px}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;background:#17231e;color:#edf4f0;padding:22px 16px;border-right:1px solid #25362e}
+.toc .brand{display:flex;align-items:center;gap:11px;padding:0 6px 22px}
+.toc .brand-mark{display:grid;place-items:center;width:38px;height:38px;background:#e7f2ec;color:var(--green-dark);font-weight:800;border-radius:8px;font-size:12px;letter-spacing:.5px}
+.toc .brand strong{display:block;font-size:14px}
+.toc .brand span{display:block;margin-top:2px;color:#97a89f;font-size:11px}
+.toc nav{display:grid;gap:2px}
+.toc a{display:block;padding:7px 10px;border-radius:6px;color:#aebdb5;font-size:13px;border-left:2px solid transparent;transition:.15s}
+.toc a:hover{color:#fff;background:rgba(255,255,255,.06);text-decoration:none}
+.toc a.active{color:#fff;background:#274337;border-left-color:#4fbf8d}
+.toc a.l2{padding-left:24px;font-size:12.5px;color:#8fa29a}
+.toc .toc-label{padding:14px 10px 6px;font-size:10.5px;letter-spacing:1.5px;color:#6f8379;text-transform:uppercase}
+main{min-width:0}
+.hero{background:linear-gradient(135deg,#0e5238 0%,#14573f 45%,#1d3b30 100%);color:#edf4f0;padding:56px 0 44px}
+.hero .wrap{max-width:940px;margin:0 auto;padding:0 32px}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;color:#9dcdb6;text-transform:uppercase;font-weight:600}
+.hero .kicker::before{content:"";width:26px;height:2px;background:#4fbf8d}
+.hero h1{margin:14px 0 10px;font-size:32px;line-height:1.25}
+.hero p{margin:0;color:#b9c9c1;max-width:74ch;font-size:15px}
+.hero .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.hero .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:12px;color:#d8e5de}
+.hero .chip b{color:#fff;font-weight:600}
+.hero .conclusion{margin-top:24px;padding:16px 18px;border-radius:10px;background:rgba(255,255,255,.07);border-left:3px solid #4fbf8d;font-size:14px;color:#cfe0d7}
+.content{max-width:940px;margin:0 auto;padding:48px 32px 90px}
+section{margin-top:52px}
+section:first-child{margin-top:0}
+h2{font-size:24px;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+h2 .sec-no{font-size:13px;font-weight:700;color:#fff;background:var(--green);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
+h3{font-size:17.5px;margin:34px 0 10px;color:#14352a}
+h4{font-size:15px;margin:22px 0 8px;color:#0e5238}
+p{margin:10px 0;color:#2c3731}
+ul,ol{margin:10px 0;padding-left:24px;color:#2c3731}
+li{margin:5px 0}
+.lead{border-left:3px solid var(--green);padding:10px 16px;background:var(--green-soft);border-radius:0 8px 8px 0;font-size:14.5px;color:#173b2d;margin:14px 0}
+.codebox{margin:16px 0;border-radius:10px;overflow:hidden;border:1px solid #1c2d25;background:var(--code-bg);box-shadow:0 6px 18px rgba(20,40,32,.12)}
+.codebox .bar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#14221c;border-bottom:1px solid #22352c;color:#7f9a8e;font-size:11.5px}
+.codebox .bar .dot{width:9px;height:9px;border-radius:50%}
+.codebox .bar .dot:nth-child(1){background:#f0635c}.codebox .bar .dot:nth-child(2){background:#e2b25c}.codebox .bar .dot:nth-child(3){background:#5fc98a}
+.codebox .bar .fname{margin-left:6px;font-family:var(--mono);color:#9fb6ab}
+.codebox pre{margin:0;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:var(--code-ink)}
+.codebox pre code{font-family:inherit;background:none;color:inherit;padding:0}
+.tok-c{color:#6d8a7e;font-style:italic}
+.tok-s{color:#e6c97a}
+.tok-k{color:#7fd6a8;font-weight:600}
+.tok-n{color:#86c5e8}
+.tok-f{color:#d9a7f0}
+.tok-p{color:#c88fd8}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;background:var(--surface);border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.06)}
+th{background:#eef3f0;color:#24402f;text-align:left;padding:10px 14px;font-size:12.5px;letter-spacing:.3px;border-bottom:1px solid var(--line)}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td code,li code,p code{font-family:var(--mono);font-size:12px;background:#e9efec;border:1px solid #dbe2de;border-radius:5px;padding:1.5px 6px;color:#0e5238}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.card h4{margin:0 0 8px}
+.card p{margin:6px 0;font-size:13.5px}
+.callout{border-radius:10px;padding:14px 18px;margin:16px 0;font-size:14px;border:1px solid}
+.callout.info{background:var(--blue-soft);border-color:#c9dbe8;color:#234a66}
+.callout.warn{background:var(--amber-soft);border-color:#e8d9b8;color:#6d4712}
+.callout.ok{background:var(--green-soft);border-color:#c4e0d1;color:#14543a}
+.callout.red{background:var(--red-soft);border-color:#ecc9c6;color:#7c2b27}
+.callout .t{font-weight:700;display:block;margin-bottom:4px}
+.callout p{margin:4px 0;color:inherit}
+.callout code{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.08);color:inherit}
+.layers{display:grid;gap:0;margin:20px 0;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;background:var(--surface)}
+.layer{padding:16px 20px;border-top:1px solid var(--line)}
+.layer:first-child{border-top:none}
+.layer .lname{font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px}
+.layer .lname .badge{font-size:10.5px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:6px}
+.layer .ldesc{font-size:13px;color:var(--muted);margin-top:4px}
+.layer .lfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.layer .lfiles span{font-family:var(--mono);font-size:11.5px;background:#f0f3f1;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:#33453c}
+.l-base{background:#e7f2ec}.l-domain{background:#fff}.l-agent{background:#e7eff5}.l-plain{background:#fafbfa}
+.badge-base{background:#c4e0d1;color:#14543a}.badge-domain{background:#e8d9b8;color:#6d4712}.badge-agent{background:#c9dbe8;color:#234a66}.badge-plain{background:#e2e8e4;color:#33453c}
+.master-tl{position:relative;margin:24px 0;padding-left:34px}
+.master-tl::before{content:"";position:absolute;left:13px;top:8px;bottom:8px;width:3px;background:linear-gradient(#156b4a,#356a91)}
+.master-tl .mt{position:relative;margin:0 0 14px}
+.master-tl .mt .dot{position:absolute;left:-32px;top:8px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--green)}
+.master-tl .mt .ph{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.master-tl .mt .ph .badge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:6px}
+.master-tl .mt .ph .date{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.master-tl .mt .ph .title{font-weight:700;font-size:15px}
+.master-tl .mt .desc{font-size:13px;color:#3a4a42;margin-top:3px}
+.b-a{background:#e7f2ec;color:#14543a}.b-b{background:#dcefe4;color:#14543a}.b-c{background:#f8eedc;color:#6d4712}
+.b-d{background:#f3e8c9;color:#6d4712}.b-e{background:#e7eff5;color:#234a66}.b-f{background:#e8d9b8;color:#6d4712}
+.clever{display:grid;gap:14px;margin:14px 0}
+.cv{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.cv .cv-h{display:grid;grid-template-columns:44px 1fr auto 24px;gap:14px;align-items:center;padding:13px 18px;background:#fafbfa;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.cv .cv-n{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--green)}
+.cv .cv-t{font-weight:800;font-size:14.5px;line-height:1.4}
+.cv .cv-f{font-family:var(--mono);font-size:11px;color:var(--muted);background:#eef2ef;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.cv .cv-b{display:none;padding:6px 18px 16px}
+.cv.open .cv-b{display:block}
+.cv .cv-b p{font-size:13.6px;color:#33423b}
+.cv .cv-b .why{margin-top:10px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border-left:3px solid var(--green);font-size:13px;color:#173b2d}
+.cv .toggle{color:var(--muted);font-size:18px;transition:.2s}
+.cv.open .toggle{transform:rotate(45deg)}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.check li{margin:6px 0;list-style:none;padding-left:28px;position:relative}
+.check li::before{content:"\2713";position:absolute;left:2px;top:0;color:var(--green);font-weight:800}
+.badge-p0{background:#f8e9e7;color:#8a2c26;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p1{background:#f8eedc;color:#7a4f13;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p2{background:#e7eff5;color:#274f6c;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.svgwrap{margin:18px 0;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto;text-align:center}
+.svgwrap svg{max-width:100%;height:auto}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media(max-width:860px){
+  .layout{grid-template-columns:1fr}
+  .toc{display:none}
+  .hero h1{font-size:25px}
+  .dual{grid-template-columns:1fr}
+  .cv .cv-h{grid-template-columns:40px 1fr 24px}
+  .cv .cv-f{display:none}
+}
+</style>
+</head>
+<body>
+<div class="layout"><aside class="toc"><div class="brand"><div class="brand-mark">UI</div><div><strong>Arke0.15-UI-代码质量评估</strong><span>Arke 0.15 UI 体系</span></div></div><nav id="tocNav"></nav></aside>
+<main><header class="hero"><div class="wrap"><div class="kicker">OpenSource-X · 代码质量评估</div><h1>Arke 0.15.0 UI 体系代码质量评估</h1><p>数字说话：17757 行设计系统里 0 处硬编码颜色、11 个 unwrap 全在测试里、6 个最大文件占了 56% 的代码</p><div class="meta"><span class="chip">分析对象 <b>Arke 0.15.0 的 <code>crates/ui</code>（17,757 行）与 <code>crates/app</code> 界面相关源码</b></span><span class="chip">数据来源 <b>本地源码直读 + 脚本计数（Python/Grep 实测，可复现）</b></span><span class="chip">分析日期 <b>2026-12-24</b></span><span class="chip">产物形态 <b>HTML + Markdown</b></span></div><div class="conclusion"><b>结论先行：</b><b>整体质量高，风险集中在「巨石文件」与「守卫盲区」两处</b>。令牌纪律实测接近满分（<code>theme.rs</code> 外字面色 0 处、5301 处 <code>theme::*()</code>）；测试密度足够（129 + 2058）；生产代码无 <code>unwrap()</code>、无 <code>todo!()</code>、12 处 <code>unsafe</code> 全部限定在 <code>win_popup.rs</code> 的 Win32 调用。真正的问题：<code>text_input.rs</code>(3791) / <code>theme.rs</code>(3248) / <code>popup.rs</code>(1731) / <code>motion.rs</code>(1165) 四个文件占 ui crate 的 56%，且源码守卫有 3 处实测漏网。</div></div></header><div class="content"><section id="s1"><h2><span class="sec-no">1</span>1. 规模与分布（实测）</h2><table><thead><tr><th>文件</th><th>行数</th><th>占 ui crate 比例</th><th>判断</th></tr></thead><tbody><tr><td><code>crates/ui/src/text_input.rs</code></td><td>3791</td><td>21.3%</td><td>巨石，改编自 GPUI 示例，27 个测试</td></tr><tr><td><code>crates/ui/src/theme.rs</code></td><td>3248</td><td>18.3%</td><td>巨石，但属「唯一事实来源」，合理性高</td></tr><tr><td><code>crates/ui/src/popup.rs</code></td><td>1731</td><td>9.7%</td><td>偏大，含平台分支</td></tr><tr><td><code>crates/ui/src/motion.rs</code></td><td>1165</td><td>6.6%</td><td>偏大，含大量测试</td></tr><tr><td><code>crates/ui/src/components/dialog.rs</code></td><td>619</td><td>3.5%</td><td>正常</td></tr><tr><td><code>crates/ui/src/components/button.rs</code></td><td>569</td><td>3.2%</td><td>正常</td></tr><tr><td><code>crates/ui/src/components/dropdown.rs</code></td><td>501</td><td>2.8%</td><td>正常</td></tr><tr><td><code>crates/ui/src/scrollbar.rs</code></td><td>487</td><td>2.7%</td><td>正常</td></tr><tr><td><code>crates/ui/src/a11y.rs</code></td><td>477</td><td>2.7%</td><td>正常</td></tr><tr><td>其余 24 个文件</td><td>约 5,100</td><td>28.7%</td><td>全部 &lt; 400 行</td></tr><tr><td><b>ui crate 合计</b></td><td><b>17,757</b></td><td>100%</td><td>4 个文件占 56%</td></tr></tbody></table>
+<p><code>crates/app</code> 侧（83,758 行，含 152 个测试文件）：18 个文件 &gt; 1500 行，最大 <code>settings.rs</code> 5617 行、<code>tests.rs</code> 3636 行、<code>recycle_bin.rs</code> 3457 行。app 层的巨石是「按功能切分」，与 ui 层的「按能力切分」性质不同，不构成设计系统质量问题。</p></section>
+<section id="s2"><h2><span class="sec-no">2</span>2. 令牌纪律（实测合规度）</h2><table><thead><tr><th>指标</th><th>实测值</th><th>目标</th><th>结论</th></tr></thead><tbody><tr><td><code>theme.rs</code> 外 <code>rgb(</code> / <code>rgba(</code> / <code>hsla(</code> 字面色</td><td><b>0 处</b></td><td>0</td><td>达成</td></tr><tr><td><code>theme::*()</code> 引用总数</td><td>5,301 处</td><td>—</td><td>纪律好</td></tr><tr><td><code>rounded(theme::</code> vs <code>rounded(px(</code></td><td>310 : 3</td><td>0 漏网</td><td>3 处漏网（<code>checkbox.rs:146</code> 等）</td></tr><tr><td><code>gap/p/px(theme::</code> vs <code>px(</code></td><td>717 : 7</td><td>0 漏网</td><td>7 处漏网</td></tr><tr><td><code>with_animation</code> 调用</td><td>43 处</td><td>—</td><td>动画走统一入口</td></tr><tr><td><code>Leaving::start</code></td><td>17 处</td><td>—</td><td>离场幽灵已铺开</td></tr><tr><td>app 中 <code>motion::</code></td><td>275 处</td><td>—</td><td>—</td></tr><tr><td><code>key_stop()</code></td><td>107 处</td><td>—</td><td>键盘可达覆盖面</td></tr><tr><td><code>a11y</code> / <code>label_scope</code></td><td>155 处</td><td>—</td><td>—</td></tr></tbody></table>
+<p><b>边界说明</b>：上表的 3 + 7 处漏网不是「找不到」，而是守卫的正则覆盖不了全部写法（例如链式调用、变量中转、单引号）。守卫是 9 类字面量模式匹配，命中率已很高；漏网靠 code review 兜。</p></section>
+<section id="s3"><h2><span class="sec-no">3</span>3. 测试与可测性（实测）</h2><table><thead><tr><th>指标</th><th>实测</th></tr></thead><tbody><tr><td><code>crates/ui</code> 测试函数</td><td>129 个（theme 19 / motion 9 / text_input 27 / 其余组件）</td></tr><tr><td><code>crates/app</code> <code>#[gpui::test]</code></td><td>2058 个，跨 152 个测试文件</td></tr><tr><td><code>crates/app</code> <code>#[test]</code></td><td>100 个</td></tr><tr><td>测试夹具</td><td><code>components::testing::{open,redraw,click,tab_and_press,aria,Count}</code></td></tr><tr><td>源码守卫测试</td><td><code>source_checks.rs</code> 2 条（令牌 / locale） + <code>theme.rs</code> 内 2 条（圆角恒等式 / 对比度目标）</td></tr></tbody></table>
+<p>测试可断言的内容是这套质量的关键：<code>testing</code> 模块允许无头驱动「Tab 到某控件 → 回车 → 读 aria → 数渲染次数」。这比「只测纯函数」强很多——界面最容易回退的行为（焦点顺序、aria 状态、多余重绘）都在断言范围内。</p></section>
+<section id="s4"><h2><span class="sec-no">4</span>4. 代码健康度代理指标（实测）</h2><table><thead><tr><th>检查组</th><th>命令口径</th><th>实测</th><th>说明</th></tr></thead><tbody><tr><td>生产代码 <code>unwrap()</code></td><td><code>grep "\.unwrap()" crates/ui/src</code></td><td>11 处，<b>全部在测试/夹具内</b></td><td><code>assets.rs:305,317</code>（测试）、<code>components.rs:122,140,141</code>（夹具）、<code>dropdown.rs:486</code>（测试）等</td></tr><tr><td><code>todo!()</code> / <code>unimplemented!()</code></td><td>同上</td><td><b>0 处</b></td><td>—</td></tr><tr><td><code>panic!</code></td><td>同上</td><td>6 处，<b>全部为测试断言</b>（<code>unwrap_or_else(|| panic!(...))</code>）</td><td><code>button.rs:549</code>、<code>dialog_buttons.rs:197</code>、<code>components.rs:111,139</code>、<code>assets.rs:308</code>、<code>place_art.rs:91</code></td></tr><tr><td><code>unsafe</code></td><td>同上</td><td>12 处，<b>全部在 <code>win_popup.rs</code></b>（Win32 <code>EnumDisplayMonitors</code>/<code>GetMonitorInfoW</code>/<code>ClientToScreen</code>）</td><td>平台边界集中，未污染 UI 逻辑</td></tr><tr><td>单文件 &gt; 800 行</td><td>—</td><td>4 个（见 §1）</td><td>—</td></tr></tbody></table>
+<p>结论：<b>ui crate 的生产代码没有「会崩的写法」</b>。<code>unwrap()</code> 全在测试，<code>unsafe</code> 全在 Win32 封装层。这是「把危险集中到边界」的典型做法，质量上是加分项。</p></section>
+<section id="s5"><h2><span class="sec-no">5</span>5. 复杂度代理：按函数长度看热点</h2><p>对 <code>crates/ui</code> 没有做精确圈复杂度（无工具链），以下用「函数体长度 + 分支数」作为代理。可测到的热点：</p>
+<table><thead><tr><th>位置</th><th>观察</th><th>影响</th></tr></thead><tbody><tr><td><code>theme.rs</code> 的 <code>LIGHT</code>/<code>DARK</code>/<code>GRAY</code>/<code>PURE</code> 常量块 + 165 个语义函数</td><td>单文件 3248 行，但每个函数 1–2 行（<code>pub fn text() -&gt; Rgba { ... }</code>）</td><td>行数大 ≠ 复杂；真正的直觉成本在「要读多少个函数」而不是「读懂一个函数」</td></tr><tr><td><code>motion.rs</code> 的 <code>Leaving&lt;T&gt; + Slide + Flip + Glide</code></td><td>1165 行里 1/3 是测试；组合子之间互相引用</td><td>读顺序：<code>remaining</code> → <code>Slide</code> → <code>Flip</code>/<code>Glide</code></td></tr><tr><td><code>text_input.rs</code></td><td>3791 行，IME / 选区 / 快捷键 / <code>bounds_for_range</code> 全在一个 <code>InputState</code></td><td><b>最需要拆的文件</b>；没有内部模块切分</td></tr><tr><td><code>popup.rs</code> + <code>win_popup.rs</code> + <code>linux_popup.rs</code> + <code>other_popup.rs</code></td><td>1731 + 161 + 305 + 35 = 2232 行跨 4 文件做同一件事</td><td>平台分支已分离（好），但总量偏大</td></tr><tr><td><code>button.rs</code> 的 <code>Look::of</code></td><td>8 变体 × 2 尺寸的条件分支集中在一个函数</td><td>用「查表式」代替「条件式」，比散落各处的 if 好</td></tr></tbody></table></section>
+<section id="s6"><h2><span class="sec-no">6</span>6. 盲区与风险</h2><p><b>P0（会直接导致缺陷或违反规范）</b></p>
+<table><thead><tr><th>编号</th><th>问题</th><th>位置</th><th>影响面</th></tr></thead><tbody><tr><td>P0-1</td><td>守卫有 3 + 7 处漏网字面量</td><td><code>checkbox.rs:146</code> 等</td><td>规范一致性；无功能缺陷</td></tr><tr><td>P0-2</td><td><code>text_input.rs</code> 3791 行无内部模块切分</td><td><code>text_input.rs</code> 全文</td><td>可维护性；改动风险随字数线性增长</td></tr><tr><td>P0-3</td><td>强依赖 <code>gpui-pre = "=0.3.14"</code> + <code>third_party</code> 补丁</td><td><code>Cargo.toml</code></td><td>升级即需 rebase 补丁，锁死版本</td></tr></tbody></table>
+<p><b>P1（影响可维护性/可移植性）</b></p>
+<table><thead><tr><th>编号</th><th>问题</th><th>位置</th><th>影响面</th></tr></thead><tbody><tr><td>P1-1</td><td><code>theme.rs</code> 3248 行、165 个函数、4 套色板，无内部分节</td><td><code>theme.rs</code></td><td>新人上手；但这同时是它的价值</td></tr><tr><td>P1-2</td><td><code>AnchoredPopup</code> 依赖多窗口 + 物理像素定位，跨平台分支 4 文件</td><td><code>popup.rs</code>/<code>win_popup.rs</code>/<code>linux_popup.rs</code>/<code>other_popup.rs</code></td><td>移植到 LFEM 时只能学思路</td></tr><tr><td>P1-3</td><td>无障碍「每元素只写一次 node」是隐式约定，无断言</td><td><code>a11y.rs</code></td><td>新组件若重复写 node，无自动拦截</td></tr><tr><td>P1-4</td><td><code>Slide</code>/<code>Flip</code>/<code>Glide</code> 三个可打断动效组合子只有 9 个 motion 测试</td><td><code>motion.rs</code></td><td>中途打断/反向的边界覆盖有限</td></tr></tbody></table>
+<p><b>P2（打磨项）</b></p>
+<table><thead><tr><th>编号</th><th>问题</th><th>位置</th><th>影响面</th></tr></thead><tbody><tr><td>P2-1</td><td>6 处 <code>panic!</code> 在测试辅助里，文案依赖 <code>{id} drawn</code> 之类上下文</td><td>见 §4</td><td>测试失败时定位略慢</td></tr><tr><td>P2-2</td><td><code>components.rs</code> 的 <code>testing</code> 模块与正式导出混在一个文件</td><td><code>components.rs</code></td><td>仅组织问题</td></tr><tr><td>P2-3</td><td><code>elev_*</code> 7 档在亮色/Mica/暗色间分支逻辑集中在 <code>theme.rs</code> 一处</td><td><code>theme.rs:2206–2310</code></td><td>既是一个文件，也是单一真相点</td></tr></tbody></table></section>
+<section id="s7"><h2><span class="sec-no">7</span>7. 与 LFEM 的差距（同一口径实测）</h2><table><thead><tr><th>指标</th><th>Arke 0.15</th><th>LFEM（<code>apps/desktop/src</code>，9909 行）</th><th>差距</th></tr></thead><tbody><tr><td>主题模式</td><td>亮 + 暗 3 档 + 9 accent + 缩放 + 密度</td><td><b>仅浅色</b></td><td>结构级差距</td></tr><tr><td><code>theme.rs</code> 外十六进制字面量</td><td>0</td><td><b>33</b>（widgets 23 / views 8 / text_input 2）</td><td>需要守卫</td></tr><tr><td><code>text_size(px(</code></td><td>0（守卫禁）</td><td><b>98</b>（views 74 / widgets 22）</td><td>需要守卫</td></tr><tr><td><code>.rounded(</code> 裸值</td><td>3</td><td><b>54</b>（views 36 / widgets 17）</td><td>需要守卫</td></tr><tr><td><code>.shadow(</code> 裸值</td><td>0（走 <code>elev_*</code>）</td><td><b>20</b>（views 11 / widgets 8）</td><td>需要 <code>elev_*</code> 体系</td></tr><tr><td><code>p/px/py/gap(px(</code> 视图+控件</td><td>7</td><td><b>218</b></td><td>需要 <code>s_*</code> 函数化</td></tr><tr><td>硬编码 <code>px(...)</code>（views）</td><td>—</td><td><b>349</b> 次（<code>px(8)</code> 37、<code>px(12)</code> 37、<code>px(6)</code> 36…）</td><td>需要令牌替换</td></tr><tr><td>S*/R_* 令牌使用</td><td>—</td><td>52 次</td><td>—</td></tr><tr><td>FS_* 使用</td><td>—</td><td>98 次</td><td>—</td></tr><tr><td>焦点/状态覆盖</td><td>107 处 <code>key_stop()</code>、五态统一</td><td><code>tab_stop/tab_index</code> 全项目仅 <b>2 处</b>；checkbox 0/0/0；seg_item hover 有、active/focus 无；tab focus_visible 仅 border</td><td>需要五态重构</td></tr><tr><td>离场动画</td><td><code>Leaving&lt;T&gt;</code> 17 处</td><td><b>无</b>（只有进场：fade_in/panel_in/menu_in）</td><td>需要补机制</td></tr><tr><td>守卫测试</td><td>2 条源码断言 + 2 条 theme 断言</td><td><b>无</b></td><td>需要补</td></tr><tr><td>弹窗规格</td><td>420 / 520 两档，<code>r_12</code>，<code>elev_3</code></td><td>580–900，<code>R_XL</code>(16)，<code>modal_head</code> 58px</td><td>需要收窄</td></tr><tr><td>图标体系</td><td>133 个内嵌 SVG 掩码</td><td>MDL2 字体（<code>\uE72C</code> 等）</td><td>需要迁 SVG</td></tr></tbody></table></section>
+<section id="s8"><h2><span class="sec-no">8</span>8. 评估总表</h2><table><thead><tr><th>维度</th><th>评级</th><th>依据</th></tr></thead><tbody><tr><td>令牌纪律</td><td>A</td><td>0 字面色 / 5301 引用 / 守卫覆盖 9 类</td></tr><tr><td>测试充分性</td><td>A</td><td>129 UI 测试 + 2058 GPUI 测试 + 可测夹具</td></tr><tr><td>生产代码健壮性</td><td>A</td><td>无生产 <code>unwrap</code>、无 <code>todo!</code>、<code>unsafe</code> 局限 Win32</td></tr><tr><td>结构与模块化</td><td>B</td><td>4 个文件占 56%，<code>text_input.rs</code> 无可切分边界</td></tr><tr><td>规范可执行性</td><td>B+</td><td>守卫有效但正则漏网 3+7 处；a11y 约束无自动化</td></tr><tr><td>依赖稳定性</td><td>C+</td><td><code>gpui-pre</code> 预发布精确锁版 + 补丁</td></tr><tr><td>可移植性（对 LFEM）</td><td>B</td><td>令牌/组件/守卫可直接抄；<code>AnchoredPopup</code>/滚动条只能学思路</td></tr></tbody></table>
+<div class="callout ok"><span class="t">结论</span>如果要「抄 Arke 的 UI」，<b>最该抄的三样是：令牌函数化、五态 + 焦点环规范、源码守卫测试</b>——它们的投入产出比最高，且不依赖 GPUI 预发布 API 的特殊细节。<b>最不该抄的是：<code>text_input.rs</code> 的整体结构（它的巨石问题 LFEM 不该复制）和 <code>AnchoredPopup</code> 的多窗口方案（LFEM 单窗口架构用不上）</b>。</div></section><footer><span>Arke 0.15.0 UI 体系代码质量评估 · 由 Arke0.15-UI-代码质量评估.md 生成（同一目录下有同名 HTML / MD）</span><span><a href="Arke0.15-UI-架构实现分析.html">架构实现</a> · <a href="Arke0.15-UI-设计演进与设计巧思.html">演进与巧思</a> · <a href="Arke0.15-UI-技术栈拆解.html">技术栈</a> · <a href="LFEM-移植Arke-UI改造方案.html">LFEM 改造方案</a> · <a href="Arke0.15-UI-项目全景思维导图.html">思维导图</a></span></footer></div></main></div>
+<script>
+(function(){
+  var nav = document.getElementById('tocNav');
+  var sections = document.querySelectorAll('section[id]');
+  var html = '<div class="toc-label">目录</div>';
+  sections.forEach(function(s){
+    var no = s.querySelector('.sec-no');
+    var t = s.querySelector('h2');
+    if(!t) return;
+    var txt = t.textContent;
+    if(no) txt = txt.replace(no.textContent, '');
+    var label = (no ? no.textContent + ' \u00b7 ' : '') + txt.trim();
+    html += '<a href="#' + s.id + '" data-target="' + s.id + '">' + label + '</a>';
+    s.querySelectorAll('h3').forEach(function(h3){
+      var id = s.id + '-' + h3.textContent.trim().slice(0, 14).replace(/\s+/g, '');
+      h3.id = id;
+      html += '<a class="l2" href="#' + id + '" data-target="' + id + '">' + h3.textContent + '</a>';
+    });
+  });
+  nav.innerHTML = html;
+  var links = nav.querySelectorAll('a');
+  var map = {};
+  links.forEach(function(a){ map[a.dataset.target] = a; });
+  var targets = [];
+  document.querySelectorAll('section[id], h2[id], h3[id]').forEach(function(el){ if(el.id) targets.push(el); });
+  window.addEventListener('scroll', function(){
+    var pos = window.scrollY + 90, current = null;
+    for(var i = 0; i < targets.length; i++){
+      if(targets[i].offsetTop <= pos) current = targets[i];
+    }
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if(current && map[current.id]) map[current.id].classList.add('active');
+  }, {passive:true});
+})();
+
+(function(){
+  document.querySelectorAll('.cv .cv-h').forEach(function(header){
+    header.addEventListener('click', function(){
+      header.parentElement.classList.toggle('open');
+    });
+  });
+})();
+
+(function(){
+  var KEYWORDS = new Set(('fn let mut pub const static struct enum impl trait use mod match if else for while loop return break continue ' +
+    'where type as in ref move async await unsafe extern crate self super ' +
+    'def class import from try except raise with lambda None True False').split(' '));
+  function esc(s){ return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function colorize(code){
+    var out = '', i = 0, n = code.length;
+    while(i < n){
+      var c = code[i];
+      if(c === '/' && code[i+1] === '/'){
+        var j = code.indexOf('\n', i); if(j === -1) j = n;
+        out += '<span class="tok-c">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(c === '"'){
+        var j = i + 1;
+        while(j < n && code[j] !== '"'){ if(code[j] === '\\') j++; j++; }
+        j = Math.min(j + 1, n);
+        out += '<span class="tok-s">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[0-9]/.test(c) && (i === 0 || !/[A-Za-z0-9_]/.test(code[i-1]))){
+        var j = i; while(j < n && /[0-9a-fA-Fx._]/.test(code[j])) j++;
+        out += '<span class="tok-n">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[A-Za-z_\u4e00-\u9fa5]/.test(c)){
+        var j = i; while(j < n && /[A-Za-z0-9_\u4e00-\u9fa5]/.test(code[j])) j++;
+        var word = code.slice(i, j);
+        if(KEYWORDS.has(word)) out += '<span class="tok-k">' + esc(word) + '</span>';
+        else if(/^[A-Z]/.test(word)) out += '<span class="tok-f">' + esc(word) + '</span>';
+        else out += esc(word);
+        i = j; continue;
+      }
+      if(c === '(' || c === ')' || c === '[' || c === ']' || c === '{' || c === '}'){
+        out += '<span class="tok-p">' + c + '</span>'; i++; continue;
+      }
+      out += esc(c); i++;
+    }
+    return out;
+  }
+  document.querySelectorAll('pre code[data-lang]').forEach(function(el){
+    el.innerHTML = colorize(el.textContent);
+  });
+})();
+</script>
+</body>
+</html>

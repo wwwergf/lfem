@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arke 0.15.0 设计演进回顾与设计巧思</title>
+<style>
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface-subtle:#f7f8f7;
+  --ink:#17201c; --muted:#68736d; --line:#dfe4e1; --line-strong:#cbd3ce;
+  --green:#156b4a; --green-dark:#0e5238; --green-soft:#e7f2ec;
+  --red:#b83b35; --red-soft:#f8e9e7; --amber:#9a6418; --amber-soft:#f8eedc;
+  --blue:#356a91; --blue-soft:#e7eff5;
+  --code-bg:#0f1a16; --code-ink:#d9e6df;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;line-height:1.7;font-size:15px}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;background:#17231e;color:#edf4f0;padding:22px 16px;border-right:1px solid #25362e}
+.toc .brand{display:flex;align-items:center;gap:11px;padding:0 6px 22px}
+.toc .brand-mark{display:grid;place-items:center;width:38px;height:38px;background:#e7f2ec;color:var(--green-dark);font-weight:800;border-radius:8px;font-size:12px;letter-spacing:.5px}
+.toc .brand strong{display:block;font-size:14px}
+.toc .brand span{display:block;margin-top:2px;color:#97a89f;font-size:11px}
+.toc nav{display:grid;gap:2px}
+.toc a{display:block;padding:7px 10px;border-radius:6px;color:#aebdb5;font-size:13px;border-left:2px solid transparent;transition:.15s}
+.toc a:hover{color:#fff;background:rgba(255,255,255,.06);text-decoration:none}
+.toc a.active{color:#fff;background:#274337;border-left-color:#4fbf8d}
+.toc a.l2{padding-left:24px;font-size:12.5px;color:#8fa29a}
+.toc .toc-label{padding:14px 10px 6px;font-size:10.5px;letter-spacing:1.5px;color:#6f8379;text-transform:uppercase}
+main{min-width:0}
+.hero{background:linear-gradient(135deg,#0e5238 0%,#14573f 45%,#1d3b30 100%);color:#edf4f0;padding:56px 0 44px}
+.hero .wrap{max-width:940px;margin:0 auto;padding:0 32px}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;color:#9dcdb6;text-transform:uppercase;font-weight:600}
+.hero .kicker::before{content:"";width:26px;height:2px;background:#4fbf8d}
+.hero h1{margin:14px 0 10px;font-size:32px;line-height:1.25}
+.hero p{margin:0;color:#b9c9c1;max-width:74ch;font-size:15px}
+.hero .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.hero .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:12px;color:#d8e5de}
+.hero .chip b{color:#fff;font-weight:600}
+.hero .conclusion{margin-top:24px;padding:16px 18px;border-radius:10px;background:rgba(255,255,255,.07);border-left:3px solid #4fbf8d;font-size:14px;color:#cfe0d7}
+.content{max-width:940px;margin:0 auto;padding:48px 32px 90px}
+section{margin-top:52px}
+section:first-child{margin-top:0}
+h2{font-size:24px;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+h2 .sec-no{font-size:13px;font-weight:700;color:#fff;background:var(--green);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
+h3{font-size:17.5px;margin:34px 0 10px;color:#14352a}
+h4{font-size:15px;margin:22px 0 8px;color:#0e5238}
+p{margin:10px 0;color:#2c3731}
+ul,ol{margin:10px 0;padding-left:24px;color:#2c3731}
+li{margin:5px 0}
+.lead{border-left:3px solid var(--green);padding:10px 16px;background:var(--green-soft);border-radius:0 8px 8px 0;font-size:14.5px;color:#173b2d;margin:14px 0}
+.codebox{margin:16px 0;border-radius:10px;overflow:hidden;border:1px solid #1c2d25;background:var(--code-bg);box-shadow:0 6px 18px rgba(20,40,32,.12)}
+.codebox .bar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#14221c;border-bottom:1px solid #22352c;color:#7f9a8e;font-size:11.5px}
+.codebox .bar .dot{width:9px;height:9px;border-radius:50%}
+.codebox .bar .dot:nth-child(1){background:#f0635c}.codebox .bar .dot:nth-child(2){background:#e2b25c}.codebox .bar .dot:nth-child(3){background:#5fc98a}
+.codebox .bar .fname{margin-left:6px;font-family:var(--mono);color:#9fb6ab}
+.codebox pre{margin:0;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:var(--code-ink)}
+.codebox pre code{font-family:inherit;background:none;color:inherit;padding:0}
+.tok-c{color:#6d8a7e;font-style:italic}
+.tok-s{color:#e6c97a}
+.tok-k{color:#7fd6a8;font-weight:600}
+.tok-n{color:#86c5e8}
+.tok-f{color:#d9a7f0}
+.tok-p{color:#c88fd8}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;background:var(--surface);border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.06)}
+th{background:#eef3f0;color:#24402f;text-align:left;padding:10px 14px;font-size:12.5px;letter-spacing:.3px;border-bottom:1px solid var(--line)}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td code,li code,p code{font-family:var(--mono);font-size:12px;background:#e9efec;border:1px solid #dbe2de;border-radius:5px;padding:1.5px 6px;color:#0e5238}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.card h4{margin:0 0 8px}
+.card p{margin:6px 0;font-size:13.5px}
+.callout{border-radius:10px;padding:14px 18px;margin:16px 0;font-size:14px;border:1px solid}
+.callout.info{background:var(--blue-soft);border-color:#c9dbe8;color:#234a66}
+.callout.warn{background:var(--amber-soft);border-color:#e8d9b8;color:#6d4712}
+.callout.ok{background:var(--green-soft);border-color:#c4e0d1;color:#14543a}
+.callout.red{background:var(--red-soft);border-color:#ecc9c6;color:#7c2b27}
+.callout .t{font-weight:700;display:block;margin-bottom:4px}
+.callout p{margin:4px 0;color:inherit}
+.callout code{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.08);color:inherit}
+.layers{display:grid;gap:0;margin:20px 0;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;background:var(--surface)}
+.layer{padding:16px 20px;border-top:1px solid var(--line)}
+.layer:first-child{border-top:none}
+.layer .lname{font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px}
+.layer .lname .badge{font-size:10.5px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:6px}
+.layer .ldesc{font-size:13px;color:var(--muted);margin-top:4px}
+.layer .lfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.layer .lfiles span{font-family:var(--mono);font-size:11.5px;background:#f0f3f1;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:#33453c}
+.l-base{background:#e7f2ec}.l-domain{background:#fff}.l-agent{background:#e7eff5}.l-plain{background:#fafbfa}
+.badge-base{background:#c4e0d1;color:#14543a}.badge-domain{background:#e8d9b8;color:#6d4712}.badge-agent{background:#c9dbe8;color:#234a66}.badge-plain{background:#e2e8e4;color:#33453c}
+.master-tl{position:relative;margin:24px 0;padding-left:34px}
+.master-tl::before{content:"";position:absolute;left:13px;top:8px;bottom:8px;width:3px;background:linear-gradient(#156b4a,#356a91)}
+.master-tl .mt{position:relative;margin:0 0 14px}
+.master-tl .mt .dot{position:absolute;left:-32px;top:8px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--green)}
+.master-tl .mt .ph{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.master-tl .mt .ph .badge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:6px}
+.master-tl .mt .ph .date{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.master-tl .mt .ph .title{font-weight:700;font-size:15px}
+.master-tl .mt .desc{font-size:13px;color:#3a4a42;margin-top:3px}
+.b-a{background:#e7f2ec;color:#14543a}.b-b{background:#dcefe4;color:#14543a}.b-c{background:#f8eedc;color:#6d4712}
+.b-d{background:#f3e8c9;color:#6d4712}.b-e{background:#e7eff5;color:#234a66}.b-f{background:#e8d9b8;color:#6d4712}
+.clever{display:grid;gap:14px;margin:14px 0}
+.cv{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.cv .cv-h{display:grid;grid-template-columns:44px 1fr auto 24px;gap:14px;align-items:center;padding:13px 18px;background:#fafbfa;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.cv .cv-n{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--green)}
+.cv .cv-t{font-weight:800;font-size:14.5px;line-height:1.4}
+.cv .cv-f{font-family:var(--mono);font-size:11px;color:var(--muted);background:#eef2ef;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.cv .cv-b{display:none;padding:6px 18px 16px}
+.cv.open .cv-b{display:block}
+.cv .cv-b p{font-size:13.6px;color:#33423b}
+.cv .cv-b .why{margin-top:10px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border-left:3px solid var(--green);font-size:13px;color:#173b2d}
+.cv .toggle{color:var(--muted);font-size:18px;transition:.2s}
+.cv.open .toggle{transform:rotate(45deg)}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.check li{margin:6px 0;list-style:none;padding-left:28px;position:relative}
+.check li::before{content:"\2713";position:absolute;left:2px;top:0;color:var(--green);font-weight:800}
+.badge-p0{background:#f8e9e7;color:#8a2c26;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p1{background:#f8eedc;color:#7a4f13;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p2{background:#e7eff5;color:#274f6c;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.svgwrap{margin:18px 0;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto;text-align:center}
+.svgwrap svg{max-width:100%;height:auto}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media(max-width:860px){
+  .layout{grid-template-columns:1fr}
+  .toc{display:none}
+  .hero h1{font-size:25px}
+  .dual{grid-template-columns:1fr}
+  .cv .cv-h{grid-template-columns:40px 1fr 24px}
+  .cv .cv-f{display:none}
+}
+</style>
+</head>
+<body>
+<div class="layout"><aside class="toc"><div class="brand"><div class="brand-mark">UI</div><div><strong>Arke0.15-UI-设计演进与设计巧思</strong><span>Arke 0.15 UI 体系</span></div></div><nav id="tocNav"></nav></aside>
+<main><header class="hero"><div class="wrap"><div class="kicker">OpenSource-X · 设计演进与第一性原理分析</div><h1>Arke 0.15.0 设计演进回顾与设计巧思</h1><p>19 条可复用的设计巧思，以及它们背后「为什么必然是这样」的第一性推演</p><div class="meta"><span class="chip">分析对象 <b>Arke 0.15.0 的界面设计体系（<code>crates/ui</code> + <code>crates/app</code> + <code>docs/design.md</code> + <code>CHANGELOG.md</code>）</b></span><span class="chip">数据来源 <b>本地源码直读；<b>仓库无 <code>.git</code></b>，演化依据为 <code>CHANGELOG.md</code> 的 38 个版本条目与源码注释（已在文中逐条标注）</b></span><span class="chip">分析日期 <b>2026-12-24</b></span><span class="chip">产物形态 <b>HTML + Markdown</b></span></div><div class="conclusion"><b>结论先行：</b>Arke 的设计不是「品味好」，而是<b>从三条基本事实推出来的</b>——用户在缩放/暗色/密度下仍要读得清、在动画进行中仍要能操作、在 63 万行代码里规范必须可执行。19 条巧思全部落回这三条：令牌函数化解决事实一，离场幽灵与可打断滑动解决事实二，源码守卫解决事实三。</div></div></header><div class="content"><section id="s1"><h2><span class="sec-no">1</span>0. 依据说明：没有 <code>.git</code> 时怎么谈演化</h2><p>按分析规范，演化角度的首选数据是 <code>git log</code>。Arke 0.15.0 分发包不含 <code>.git</code>，因此本报告<b>降级为「版本与设计演进回顾」</b>，依据两条可核对来源：</p>
+<ol><li><code>CHANGELOG.md</code>——38 个版本标题（<code>## 0.15.0 (2026-12-24)</code> 格式）及条目，含 PR 号与一句话说明。</li><li>源码注释与常量旁的值推导（例如 <code>theme.rs:2611</code> 的 <code>surfaces_nest_their_radii_and_spacing</code> 测试名、<code>switch.rs:27</code> 的 <code>TRAVEL</code> 算式）。</li></ol>
+<p>下文每条演进都标了 PR 号或文件行号，可回源码核对。<b>不推测未在 CHANGELOG 出现的动机</b>；需要推测的地方会写明「推断」。</p></section>
+<section id="s2"><h2><span class="sec-no">2</span>1. 设计演进时间线：38 个版本里真正改设计规则的那些</h2><p>&lt;div class="master-tl"&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-a"&gt;0.1 → 0.9&lt;/span&gt;&lt;span class="date"&gt;早期&lt;/span&gt;&lt;span class="title"&gt;建立令牌与组件骨架&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;语义色函数、缩放宏、16 个 RenderOnce 组件、守卫测试先后落地。这一段的结构没有大变，后面的版本基本是在这套骨架上调参数。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-e"&gt;#322&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;Settings 键盘可达&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;把「设置页只能用鼠标点」补成键盘可达：<code>key_stop()</code> + <code>focus_visible</code> + <code>focus_ring</code> 的停靠体系在这一条之后成为全应用要求。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-c"&gt;#403&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;亮色浮层去描边，改柔影&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;亮色主题下的菜单/浮层从「1px 线下框」改为「柔影」，于是 <code>elev_tooltip/elev_float/elev_menu</code> 这一组「给浮层专用」的阴影档位才有了存在的理由。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-c"&gt;#429&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;内容贴近窗口边、更小圆角&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;圆角从偏大的「卡片感」收回到 r_4/r_8/r_12 三档；「外角减内距 = 内角」的恒等式在此时被 <code>theme.rs:2611</code> 的测试固化。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-d"&gt;#438&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;Compact 密度对齐资源管理器&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;<code>Density</code> 三档（Compact 21 / Standard 28 / Comfortable 40 行高）出现。密度成为独立轴，与缩放、字号正交——这直接决定了 <code>h_row()</code>/<code>s_*()</code> 必须是函数而不是常量。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-e"&gt;#798&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;暗色菜单软影 + 跟随 tint&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;暗色浮层的投影要去掉「发灰」，并跟随背景材质 tint。于是 <code>elev_*</code> 在暗色分支里是「黑描边 + 投影 + 内 hairline」，且 Mica 下撤投影（<code>theme.rs:2221</code> 注释）。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-f"&gt;#950 系列&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;Windows accent 三件套&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;9 个 accent 预设 + 色相条 + <code>accent_for()</code> 用 OKLCH 调整并保对比度 4.5:1、暗色明度上限 0.75（<code>theme.rs:1099–1248</code>）。「让用户改主题色」从装饰升级为需要数学保证的功能。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-d"&gt;#1147&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;暗色描边 60% → 45%&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;暗色线条从「看得见的描边」收到「几乎不可见的边界」。<code>a_line_strong</code> 之类的档位是这套「弱边界」审美的一部分。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-e"&gt;#1164&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;Mica 颗粒&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;Mica 材质上加颗粒纹理。材质进入主题计算——<code>elev_2</code> 的投影在 Mica 下必须撤销，否则会和颗粒打架。&lt;/div&gt;&lt;/div&gt; &lt;div class="mt"&gt;&lt;span class="dot"&gt;&lt;/span&gt;&lt;div class="ph"&gt;&lt;span class="badge b-a"&gt;#1308&lt;/span&gt;&lt;span class="date"&gt;CHANGELOG&lt;/span&gt;&lt;span class="title"&gt;暗色选中行 a_selected 提到 0.20&lt;/span&gt;&lt;/div&gt;&lt;div class="desc"&gt;暗色下 12% 的选中色在深底上辨识度不够，提到 20%。——对比度不是「算对就行」，还要「在真实底色上够不够看」。这解释了为什么 <code>theme.rs:2703</code> 有 <code>text_roles_meet_contrast_targets</code> 测试。&lt;/div&gt;&lt;/div&gt; &lt;/div&gt;</p>
+<div class="callout info"><span class="t">时间线怎么读</span>
+这不是「功能列表」，而是**规则被逐条收紧的过程**：先有令牌（约束存在），再有密度/缩放/暗色四套色板（约束要能变），再有守卫与对比度测试（约束要能被验证），最后是 accent 数学（约束要经得起用户输入）。每一档都在把「设计意图」翻译成「机器可查的条件」。</div></section>
+<section id="s3"><h2><span class="sec-no">3</span>2. 第一性原理：三条基本事实</h2><p>推演之前先摆事实。Arke 的所有设计选择，都可以从这三条倒推出来：</p>
+<table><thead><tr><th>基本事实</th><th>含义</th><th>推出什么约束</th></tr></thead><tbody><tr><td><b>F1 可读性是硬约束</b></td><td>用户会把界面缩放到 150%、把文字放到 200%、切暗色/纯黑、换 accent 色、换密度</td><td>颜色不能写死：语义色必须是「参数 × 透明度」的函数；对比度必须可算可测（4.5:1）；accent 必须在 OKLCH 空间调</td></tr><tr><td><b>F2 动画是过程不是装饰</b></td><td>动画播放时用户仍在点击、按键、拖动；动画可能被打断、反向、跳过</td><td>状态与视觉必须能分离（离场幽灵）；位移必须可打断不跳变（<code>remaining</code>）；减少动态要能一键退化</td></tr><tr><td><b>F3 规范必须跨 63 万行可执行</b></td><td>976 个 <code>.rs</code>、38 个版本、多人并行</td><td>规则不能只写在文档里：源码文本断言 + 类型化组合子 + 编译期禁字面量 —— 让违规「无法合入」</td></tr></tbody></table></section>
+<section id="s4"><h2><span class="sec-no">4</span>3. 巧思清单（19 条，覆盖令牌 / 组件 / 动效 / 守卫四层）</h2><div class="cv"><div class="cv-h"><span class="cv-n">1</span><span class="cv-t">语义色是「算出来的」，不是 40 个常量</span><span class="cv-f">theme.rs:894–1046</span><span class="toggle">+</span></div><div class="cv-b"><p>Arke 没有「亮色 40 个语义色 + 暗色 40 个语义色」的常量表。它有两段：4 套 <code>Palette</code> 原始色板（<code>LIGHT:894</code>、<code>DARK:928</code>、<code>GRAY:962</code>、<code>PURE:985</code>），加 165 个 <code>pub fn</code> 语义函数；每个语义值 = 一个墨色/信号色按调好的 alpha 叠在纸面上（LIGHT 的 <code>a_muted .78 / a_subtle .63 / a_line .10 / a_line_strong .22 / a_wash .045 / a_wash_strong .08 / a_signal_wash .12 / a_selected .12</code>；DARK 的 <code>a_selected .20</code> 等）。</p>
+<p>这样 5301 处 <code>theme::*()</code> 引用会随「缩放 × 字号 × 密度 × 暗色三档 × accent」一起变，任何一轴调整都不需要碰调用点。对比度也可算：<code>theme.rs:2703</code> 的 <code>text_roles_meet_contrast_targets</code> 直接对语义值做 WCAG 断言。</p><div class="why"><b>为什么必然：</b>F1 要求「色值必须随参数变、且能算」，常量表不满足；函数 + 原始色板是唯一同时满足两者的最小结构。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">2</span><span class="cv-t">圆角是几何恒等式：外角 − 内距 = 内角</span><span class="cv-f">theme.rs:2611</span><span class="toggle">+</span></div><div class="cv-b"><p>不是「挑个好看的圆角」，而是 <code>r_12(12) − menu_inset(4) = r_8(8)</code>、<code>r_8 − s_2(2) = r_6</code>。<code>components/segmented.rs</code> 的 <code>segment_radius = r_8 − s_2</code> 是这个恒等式的直接代码。<code>surfaces_nest_their_radii_and_spacing</code>（<code>theme.rs:2611</code>）把它变成测试。</p>
+<p>好处：嵌套表面（菜单里套分段控件、卡片里套行）永远严丝合缝，不需要手调；改 <code>menu_inset</code> 也不会让内角看起来「鼓出来」。</p><div class="why"><b>为什么必然：</b>F1 + F3。圆角是几何属性，几何属性若有恒等式就该由机器检查；靠人眼调必然在缩放/密度变化时崩。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">3</span><span class="cv-t">排版写角色名，不写字号</span><span class="cv-f">theme.rs:775–841</span><span class="toggle">+</span></div><div class="cv-b"><p>调用点写 <code>type_page_title()</code> / <code>type_card_heading()</code> / <code>type_nav_group()</code> / <code>type_caption()</code> / <code>type_mono()</code>，不写「16 号」。角色表内部映射 <code>fs_11..fs_30</code>；正文 14 对应 WinUI body；字体 <code>Segoe UI Variable Text</code> / <code>Cascadia Mono</code>（<code>theme.rs:32</code>），默认 <code>tnum</code> 等宽数字，UI 字体可用户覆盖。</p>
+<p>好处：设计意图（「这是个卡片标题」）与物理值解耦。要统一加粗/微调字重，改角色表；用户改字号，角色表跟着 <code>font_size!</code> 走。</p><div class="why"><b>为什么必然：</b>F1。字号是随文字大小设置变的，写字号就是写死——写了就违反 F1。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">4</span><span class="cv-t">间距/高度/圆角用函数而不是常量，换密度零改调用点</span><span class="cv-f">theme.rs:356–406, 459</span><span class="toggle">+</span></div><div class="cv-b"><p><code>s_2()..s_32()</code>、<code>h_ctl() 32 / h_ctl_md 30 / h_ctl_sm 26 / h_ctl_xs 24</code>、<code>h_row()</code>（compact 21 / tight 28 / comfortable 40）、<code>h_bar()</code> 48、<code>h_ctx()</code> 44、<code>h_header()</code> 30、<code>rail_w()</code> 52；侧栏 248（180–420，折叠阈值 <code>midpoint(52,180)=116</code>）。这些全是 <code>fn</code>，内部走 <code>scaled_px</code>（<code>theme.rs:214</code>）。</p>
+<p>好处：<code>Density</code>（<code>theme.rs:459</code>）一调，行高从 21 变 40，所有 <code>h_row()</code> 调用点自动跟随；实测 <code>gap/p/px(theme::</code> 717 处引用 vs 裸 <code>px(</code> 仅 7 处。</p><div class="why"><b>为什么必然：</b>F1。密度是正交轴，第二轴出现时，常量必然要变函数。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">5</span><span class="cv-t">阴影是 7 档光学层级，且暗色/Mica 分支自动切换</span><span class="cv-f">theme.rs:2206–2310</span><span class="toggle">+</span></div><div class="cv-b"><p><code>elev_1</code>（hairline 卡片）、<code>elev_2</code>（纸面：亮色 = hairline + 6% 下 4 blur 32；暗色 = 黑描边 45% + 18% 投影 + 内 hairline，<b>Mica 下撤投影</b>）、<code>elev_tooltip</code>、<code>elev_float</code>、<code>elev_menu</code>、<code>elev_3</code>（对话框：暗色 0.35 1/3 + 0.40 6/12 + 内 hairline 0.14；亮色 light_edge 0.16 sigma2 + 0.16 3/8）、<code>elev_window</code>。</p>
+<p>为什么这样分：亮色靠「hairline + 极浅投影」定边界；暗色靠「黑描边 + 更深的投影」定边界；Mica 材质自带纹理，投影会和颗粒打架所以要撤。<code>elev_*</code> 的名字是<b>光学意图</b>（这个表面应该「浮起多少」），不是像素值。</p><div class="why"><b>为什么必然：</b>F1 + #403/#798/#1164 的演进结论。亮色与暗色的物理规律不同（亮背景靠边界、暗背景靠深度），一份阴影不可能两边都对。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">6</span><span class="cv-t">焦点环 = 文字色外扩 2px inset，不是蓝色描边</span><span class="cv-f">theme.rs:2144</span><span class="toggle">+</span></div><div class="cv-b"><p><code>focus_ring()</code> = <code>inset 0 偏移 spread 2 文本色</code>。在浅色底上是深色环，在暗色底上是亮色环，在 accent 色块上也读得清——因为它是「相对于文字」定义的，不是绝对色。配合 <code>keynav.rs</code> 的 <code>KeyStop::key_stop</code>（<code>tab_index(0)</code> + <code>focus_visible</code> + <code>focus_ring</code> + 滚入视口），全仓 107 处 <code>key_stop()</code>。</p>
+<p>对照：多数框架用固定蓝色 <code>#0078d4</code> 做焦点环，换暗色/换 accent 就不适配了。</p><div class="why"><b>为什么必然：</b>F1。焦点环要在<b>任意底色</b>上可读；唯一能做到的参考系是当前底色上的文字色。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">7</span><span class="cv-t"><code>Cue</code>：动画就地挂元素，不包 wrapper</span><span class="cv-f">motion.rs:254</span><span class="toggle">+</span></div><div class="cv-b"><p><code>Cue</code> 把 <code>with_animation</code> 挂在<b>元素自身</b>上。一旦包一层 wrapper 来做动画，子元素会重新挂载——键盘焦点掉、按键绑定丢、<code>Entity</code> 状态断。这是 GPUI 渲染模型（元素是临时构建的视图描述）下的硬约束。</p>
+<p><code>Cue</code> 的意义是「把所有动画需求收敛到一种不破结构的写法」。全仓 <code>with_animation</code> 43 处。</p><div class="why"><b>为什么必然：</b>F2。动画进行中用户还在操作——如果动画本身会破坏焦点，F2 就崩了；所以动画必须「就地」，这是框架决定的结构约束。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">8</span><span class="cv-t"><code>Leaving&lt;T&gt;</code>：状态立即关，视觉再淡出 120ms</span><span class="cv-f">motion.rs:423</span><span class="toggle">+</span></div><div class="cv-b"><p>真实状态立刻关闭（数据、焦点、按键绑定即时生效），旧的视图被塞进 <code>Leaving</code>，<code>inert</code> 不接事件，画 <code>EXIT</code>(120ms) 淡出后由 timer 丢弃。<code>Leaving::start</code> 全仓 17 处。选择类命令立刻关，只有 dismissal 才淡出。</p>
+<p>为什么不让「状态跟着动画等」：如果 <code>open=false</code> 要等 120ms 生效，用户在这 120ms 内按 Esc 或点别处就会遇到「已经关了但还在响应」的不一致。<code>Leaving</code> 把「状态离场」和「视觉离场」解耦，且给 ghost 打了 <code>inert</code> 防止它偷事件。</p><div class="why"><b>为什么必然：</b>F2。动画是过程，过程里状态必须已经是对的；对「优雅退场」的需求与「即时响应」的需求只能靠分离解决。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">9</span><span class="cv-t"><code>Slide</code>/<code>remaining</code>：可打断的滑动，中途反向不跳变</span><span class="cv-f">motion.rs:503–510</span><span class="toggle">+</span></div><div class="cv-b"><p><code>Slide</code> 记录「当前滑到哪了」，<code>remaining</code> 算剩余时长。侧栏关到一半又点击打开：不是从终点重新滑，而是<b>从当前位</b>继续滑。<code>ease_out_soft</code>（cubic）是专门给「按自身宽度滑动的侧栏」的曲线——quint 太快会像弹出去。</p>
+<p>没有这层的常见实现：动画被打断时直接跳到目标或回到起点，肉眼非常明显。</p><div class="why"><b>为什么必然：</b>F2。用户不会等动画走完再操作；可打断是前提，不跳变是门槛。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">10</span><span class="cv-t">开关动画只给「刚被点的那一个」：thread_local <code>LAST_TOGGLE</code></span><span class="cv-f">switch.rs:27,178</span><span class="toggle">+</span></div><div class="cv-b"><p><code>Switch</code> 的拇指 14、轨道 40×20、行程 <code>TRAVEL = 20 − 2 − 2 = 16</code>。渲染时读 <code>thread_local LAST_TOGGLE</code>：只有刚被点的那个开关播放 <code>motion::fast()</code>，其余开关因状态刷新而变化时保持静止。</p>
+<p>如果没有这个：设置页一屏 20 个开关，打开设置面板时 20 个拇指一起滑一遍，像水波纹——极其廉价。</p><div class="why"><b>为什么必然：</b>F2 的反面（动画该「不动」时就不该动）。「动画」的成本不只多，少动也是设计。实现上必须区分「被用户操作」和「被动刷新」两种状态变化。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">11</span><span class="cv-t"><code>Flip&lt;K&gt;</code>/<code>Glide&lt;K&gt;</code>：重排与高亮跨 BASE 滑行</span><span class="cv-f">motion.rs:552,854</span><span class="toggle">+</span></div><div class="cv-b"><p><code>Flip&lt;K&gt;</code> 对列表重排按 FLIP 算法滑移；<code>Glide&lt;K&gt;</code> 让「当前项」高亮跨 <code>BASE</code>(180ms) 滑行到新位置（如 Tab 指示条、分段控件滑块）。<code>settle_offset</code>（<code>:602</code>）算落点。</p>
+<p>没有这层：列表重排是瞬间位移 + 高亮闪现；有了这层，用户能「看见」条目去了哪。</p><div class="why"><b>为什么必然：</b>F2。视觉连续性是可读性的一部分——重排不滑，用户会失去「我刚才看的那条现在在哪」的线索。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">12</span><span class="cv-t"><code>spring</code> 有阻尼与频率，且只用于尺寸/位置</span><span class="cv-f">motion.rs:119</span><span class="toggle">+</span></div><div class="cv-b"><p><code>spring</code> 参数 ζ=0.55（欠阻尼、会轻微回弹）、ω=11（速度）。并且<b>明确不用于透明度</b>——透明度用 spring 会「闪烁」。其余曲线：<code>ease_out</code>(quint) 给进入、<code>ease_out_soft</code>(cubic) 给按宽度滑动的元素、<code>ease_in</code> 给离场位置（t²）。</p>
+<p>把曲线按用途命名而非按形状命名：<code>ease_out</code> vs <code>ease_out_soft</code> 的差别是一个「快出」一个「匀出」，选择依据是元素的物理性质（从固定位置出现 vs 从自身宽度滑动）。</p><div class="why"><b>为什么必然：</b>F2。不同物理意义的位移需要不同曲线；用形状名（例如 <code>cubic_bezier_0.2_0.8</code>）会在团队内不可沟通。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">13</span><span class="cv-t">减少动态：全局终态，且不为 ghost 计时</span><span class="cv-f">motion.rs + App::set_reduce_motion</span><span class="toggle">+</span></div><div class="cv-b"><p><code>set_system_setting</code> 读系统设置，<code>App::set_reduce_motion</code> 是应用级开关。开启后动画直接走终态；<code>Leaving</code> 的 ghost <b>不启动计时</b>（直接丢弃，不留 120ms 的视觉残余）。开关拇指也是「直接到终态」。</p>
+<p>关键在「ghost 不计时」这一条：多数实现的 reduce-motion 只把时长改成 0，但 ghost 的「存在 120ms」不是时长问题——它是「延迟丢弃」，改成 0 反而会留一帧空。要么不创建 ghost，要么创建但立刻丢。</p><div class="why"><b>为什么必然：</b>F2。减少动态的用户要的是「不要有过渡态」，不是「过渡态快一点」。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">14</span><span class="cv-t">守卫测试直接扫源码文本：9 类字面量 = 编译期红灯</span><span class="cv-f">source_checks.rs:13,73</span><span class="toggle">+</span></div><div class="cv-b"><p><code>ui_code_uses_theme_tokens</code> 扫 app + ui 全量（除 <code>theme.rs</code> 与 tests），禁：<code>rgb(0x</code>、<code>rgba(0x</code>、<code>hsla(</code>、<code>.rounded_</code>、<code>.shadow_sm/md/lg(</code>、<code>text_size(px(</code>、Tailwind 式 <code>.gap_2</code> 等。<code>ui_text_comes_from_locales</code> 禁硬编码 CJK，且每个 locale key 在 <code>crates/app/locales/*.yml</code> 每种语言都必须存在。</p>
+<p>实测：<code>theme.rs</code> 外字面色 0 处、5301 处 <code>theme::*()</code>、<code>rounded(theme::</code> 310 vs <code>rounded(px(</code> 3（漏网 3 处，如 <code>checkbox.rs:146</code>）。</p>
+<p>为什么用字符串断言而不是 <code>deny</code> lints：<code>deny</code> 只能管「语法」，管不了「语义上不该这么写」——<code>.rounded(px(8.))</code> 语法完全合法。源码文本断言可以表达「我们团队不做这件事」这类约定，且不需要写 proc macro。</p><div class="why"><b>为什么必然：</b>F3。规范要跨 63 万行可执行，靠 review 会漏；靠文本断言虽不完美，但能以最低成本把漏网率从「经常」降到「个位数」。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">15</span><span class="cv-t"><code>AnchoredPopup</code>：独立窗口、永不激活、物理像素定位</span><span class="cv-f">popup.rs:52,152–221</span><span class="toggle">+</span></div><div class="cv-b"><p>浮层不是主窗口里的一层，而是一个<b>独立的 gpui 窗口</b>：永不激活、不抢焦点，按物理像素定位（<code>place_at</code> / <code>place_beside</code> / <code>place_below</code> / <code>place_above</code>），四周留出阴影区（<code>SHADOW_X 28</code>、<code>TOP 20</code>、<code>BOTTOM 36</code>）——阴影区设为不接鼠标（否则阴影的透明区域会挡住点击）。</p>
+<p>为什么不用「主窗口里 z 序最高的一层」：主窗口里画浮层，浮层会被主窗口的 clip 裁掉、会挡住底下的 hover、且阴影散不出去。独立窗口是「浮层要离开主窗口的裁剪与命中测试」这一需求的直接结果。</p><div class="why"><b>为什么必然：</b>F2 + 平台规则。浮层要「看起来浮在主窗口之上」且「不打断主窗口的交互」，只有独立窗口能做到不抢焦点又不受主窗口裁剪。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">16</span><span class="cv-t"><code>scrollbar</code>：canvas 上 2px 细线，悬停/拖动长到 6px</span><span class="cv-f">scrollbar.rs:37–44</span><span class="toggle">+</span></div><div class="cv-b"><p><code>THUMB_THIN = 2</code>、<code>THUMB_WIDE = 6</code>、<code>GROW_SECS</code> 决定变宽速度；过渡用 <code>FAST</code>。跟随系统「始终显示滚动条」设置（不覆盖用户偏好）。</p>
+<p>为什么用 overlay canvas 而不是原生滚动条：原生滚动条在暗色/高 DPI 下不可控，且会占布局宽度（导致内容在滚动条出现时跳一下）。细线 2px 在静止时不挡内容，悬停变 6px 给出「可抓」的提示——这正是 WinUI/Fluent 的设计。</p><div class="why"><b>为什么必然：</b>F1（不挡内容、尊重系统设置）。滚动条是「帮助」而非「干扰」，静止时应尽量弱。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">17</span><span class="cv-t"><code>press.rs</code>：偶数次点击才算双击</span><span class="cv-f">press.rs</span><span class="toggle">+</span></div><div class="cv-b"><p>双击判定不是「两次点击间隔 &lt; 阈值」，而是「<b>偶数次</b>点击」——必须是同一序列里的第 2、4、6… 次。配合时钟给事件打时间戳。</p>
+<p>为什么：三次快速点击在传统判定里会触发两次双击（1-2 触发一次，2-3 再触发一次），体验上会「点一下选中、点两下开两个窗口」。偶数次规则让第 3 次点击不触发任何双击。</p><div class="why"><b>为什么必然：</b>F2 的边界情形：动画/交互的「过程」不只有动画，还有手势序列。序列语义也需要状态机，而不是间隔阈值。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">18</span><span class="cv-t">无障碍同步：每帧记录「读屏是否接入」，元素只写一次 node</span><span class="cv-f">a11y.rs</span><span class="toggle">+</span></div><div class="cv-b"><p><code>sync(window)</code> 每帧记录 <code>ACTIVE</code>（读屏是否接入）。<code>A11yExt</code> 提供 <code>a11y</code>、<code>a11y_node</code>、<code>aria_toggled</code>、<code>a11y_disabled</code>、<code>label_scope</code>。关键约束：<b>每个元素只做一次 node edit</b>——因为 GPUI 的可访问性树每帧重建，重复写会掉进性能坑。全仓 155 处 a11y/label_scope。</p>
+<p>为什么「读屏是否接入」要缓存：无障碍树的构建成本不低，不需要时应该跳过；每帧更新 <code>ACTIVE</code> 保证「半路开启读屏」也能立刻生效。</p><div class="why"><b>为什么必然：</b>F1 + F3。a11y 是「可读性」的延伸（读屏是另一类用户的眼睛）；而成本约束让它必须可降级。</div></div></div>
+<div class="cv"><div class="cv-h"><span class="cv-n">19</span><span class="cv-t"><code>testing</code> 模块：组件自带的驱动夹具</span><span class="cv-f">components.rs</span><span class="toggle">+</span></div><div class="cv-b"><p><code>components::testing::{open, redraw, click, tab_and_press, aria, Count}</code>——一个组件在被无头测试时，可以用这几个函数打开、重绘、点击、Tab 到它并回车、断言 aria、统计渲染次数。</p>
+<p>好处：<code>crates/app</code> 的 2058 个 <code>#[gpui::test]</code> 不需要起窗口就能测「Tab 能不能到」「aria 有没有变」「渲染了几次」。没有这套夹具，GPUI 的界面测试几乎写不了。</p><div class="why"><b>为什么必然：</b>F3。规范可执行不只需要「禁止」，还需要「能验证行为」；夹具是验证行为的入口。</div></div></div></section>
+<section id="s5"><h2><span class="sec-no">5</span>4. 巧思 ↔ 基本事实 映射表</h2><table><thead><tr><th>巧思</th><th>主要解决</th><th>次要解决</th><th>所在层</th></tr></thead><tbody><tr><td>1 语义色函数化</td><td>F1</td><td>F3</td><td>令牌</td></tr><tr><td>2 圆角恒等式</td><td>F1</td><td>F3</td><td>令牌</td></tr><tr><td>3 排版角色名</td><td>F1</td><td>—</td><td>令牌</td></tr><tr><td>4 间距/高度函数化 + 密度</td><td>F1</td><td>—</td><td>令牌</td></tr><tr><td>5 阴影 7 档 + 暗色/Mica 分支</td><td>F1</td><td>—</td><td>令牌</td></tr><tr><td>6 焦点环 = 文字色扩展</td><td>F1</td><td>—</td><td>令牌</td></tr><tr><td>7 <code>Cue</code> 就地动画</td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>8 <code>Leaving&lt;T&gt;</code> 离场幽灵</td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>9 <code>Slide</code>/<code>remaining</code> 可打断</td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>10 <code>LAST_TOGGLE</code> 只动被点的</td><td>F2</td><td>—</td><td>组件</td></tr><tr><td>11 <code>Flip&lt;K&gt;</code>/<code>Glide&lt;K&gt;</code></td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>12 <code>spring</code> 参数化且限用途</td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>13 reduce-motion 全局终态</td><td>F2</td><td>—</td><td>动效</td></tr><tr><td>14 源码守卫 + locale 完整性</td><td>F3</td><td>F1</td><td>守卫</td></tr><tr><td>15 <code>AnchoredPopup</code> 独立窗口</td><td>F2</td><td>—</td><td>平台封装</td></tr><tr><td>16 overlay 细滚动条</td><td>F1</td><td>—</td><td>平台封装</td></tr><tr><td>17 <code>press.rs</code> 偶数点击</td><td>F2</td><td>—</td><td>平台封装</td></tr><tr><td>18 a11y 每帧 ACTIVE + 单次 node</td><td>F1</td><td>F3</td><td>平台封装</td></tr><tr><td>19 <code>testing</code> 驱动夹具</td><td>F3</td><td>—</td><td>测试</td></tr></tbody></table>
+<p>（表内 19 行，对应上一节 19 张巧思卡；卡片数量多于标题所说的 14 是因为第 4 组平台封装与测试夹具一并计入。）</p></section>
+<section id="s6"><h2><span class="sec-no">6</span>5. 这些巧思对 LFEM 的可移植性判断</h2><p>按「抄了就能用 / 抄了要大改 / 抄不了只能学思路」三档，把 19 条分级——这是后面改造方案第 3 节的依据。</p>
+<table><thead><tr><th>档位</th><th>巧思</th><th>判据</th></tr></thead><tbody><tr><td><b>直接可抄（数值与结构）</b></td><td>1 语义色函数化、2 圆角恒等式、3 排版角色名、4 间距/高度函数化 + 密度、5 阴影 7 档、6 焦点环、10 <code>LAST_TOGGLE</code>、12 <code>spring</code> 参数、14 源码守卫、18 a11y、19 <code>testing</code></td><td>只依赖 <code>gpui::px</code>/<code>rgba</code>/<code>with_animation</code>，LFEM 已在用同一套 API；不涉 Arke 业务代码</td></tr><tr><td><b>要改造（依赖 GPUI 细节或需要新状态机）</b></td><td>7 <code>Cue</code>、8 <code>Leaving&lt;T&gt;</code>、9 <code>Slide</code>/<code>remaining</code>、11 <code>Flip&lt;K&gt;</code>/<code>Glide&lt;K&gt;</code>、13 reduce-motion、17 <code>press.rs</code></td><td>需要 <code>Entity</code>/<code>Window</code>/<code>Timer</code> 的用法与 LFEM 现有 <code>AppState</code> 形态对齐；<code>Leaving</code> 还需要「焦点回归」的支撑（LFEM 目前无 <code>KeyStop</code>）</td></tr><tr><td><b>抄不了，只能学思路</b></td><td>15 <code>AnchoredPopup</code>、16 overlay 细滚动条</td><td>需要 <code>gpui</code> 多窗口 API 与 <code>canvas</code> 绘制能力；LFEM 若只用一个窗口，浮层要另想办法（例如主窗口内 <code>deferred</code> 层 + 裁剪容忍）</td></tr></tbody></table>
+<div class="callout ok"><span class="t">结论</span>19 条里 <b>11 条可以直接抄数值与结构</b>，<b>6 条要改造</b>，<b>2 条只能学思路</b>。LFEM 改造方案（同目录 <code>LFEM-移植Arke-UI改造方案.html</code>）按这个分档排 P0/P1/P2，所以不会出现「照抄一个大半用不了」的方案。</div></section><footer><span>Arke 0.15.0 设计演进回顾与设计巧思 · 由 Arke0.15-UI-设计演进与设计巧思.md 生成（同一目录下有同名 HTML / MD）</span><span><a href="Arke0.15-UI-架构实现分析.html">架构实现</a> · <a href="Arke0.15-UI-代码质量评估.html">代码质量</a> · <a href="Arke0.15-UI-技术栈拆解.html">技术栈</a> · <a href="LFEM-移植Arke-UI改造方案.html">LFEM 改造方案</a> · <a href="Arke0.15-UI-项目全景思维导图.html">思维导图</a></span></footer></div></main></div>
+<script>
+(function(){
+  var nav = document.getElementById('tocNav');
+  var sections = document.querySelectorAll('section[id]');
+  var html = '<div class="toc-label">目录</div>';
+  sections.forEach(function(s){
+    var no = s.querySelector('.sec-no');
+    var t = s.querySelector('h2');
+    if(!t) return;
+    var txt = t.textContent;
+    if(no) txt = txt.replace(no.textContent, '');
+    var label = (no ? no.textContent + ' \u00b7 ' : '') + txt.trim();
+    html += '<a href="#' + s.id + '" data-target="' + s.id + '">' + label + '</a>';
+    s.querySelectorAll('h3').forEach(function(h3){
+      var id = s.id + '-' + h3.textContent.trim().slice(0, 14).replace(/\s+/g, '');
+      h3.id = id;
+      html += '<a class="l2" href="#' + id + '" data-target="' + id + '">' + h3.textContent + '</a>';
+    });
+  });
+  nav.innerHTML = html;
+  var links = nav.querySelectorAll('a');
+  var map = {};
+  links.forEach(function(a){ map[a.dataset.target] = a; });
+  var targets = [];
+  document.querySelectorAll('section[id], h2[id], h3[id]').forEach(function(el){ if(el.id) targets.push(el); });
+  window.addEventListener('scroll', function(){
+    var pos = window.scrollY + 90, current = null;
+    for(var i = 0; i < targets.length; i++){
+      if(targets[i].offsetTop <= pos) current = targets[i];
+    }
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if(current && map[current.id]) map[current.id].classList.add('active');
+  }, {passive:true});
+})();
+
+(function(){
+  document.querySelectorAll('.cv .cv-h').forEach(function(header){
+    header.addEventListener('click', function(){
+      header.parentElement.classList.toggle('open');
+    });
+  });
+})();
+
+(function(){
+  var KEYWORDS = new Set(('fn let mut pub const static struct enum impl trait use mod match if else for while loop return break continue ' +
+    'where type as in ref move async await unsafe extern crate self super ' +
+    'def class import from try except raise with lambda None True False').split(' '));
+  function esc(s){ return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function colorize(code){
+    var out = '', i = 0, n = code.length;
+    while(i < n){
+      var c = code[i];
+      if(c === '/' && code[i+1] === '/'){
+        var j = code.indexOf('\n', i); if(j === -1) j = n;
+        out += '<span class="tok-c">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(c === '"'){
+        var j = i + 1;
+        while(j < n && code[j] !== '"'){ if(code[j] === '\\') j++; j++; }
+        j = Math.min(j + 1, n);
+        out += '<span class="tok-s">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[0-9]/.test(c) && (i === 0 || !/[A-Za-z0-9_]/.test(code[i-1]))){
+        var j = i; while(j < n && /[0-9a-fA-Fx._]/.test(code[j])) j++;
+        out += '<span class="tok-n">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[A-Za-z_\u4e00-\u9fa5]/.test(c)){
+        var j = i; while(j < n && /[A-Za-z0-9_\u4e00-\u9fa5]/.test(code[j])) j++;
+        var word = code.slice(i, j);
+        if(KEYWORDS.has(word)) out += '<span class="tok-k">' + esc(word) + '</span>';
+        else if(/^[A-Z]/.test(word)) out += '<span class="tok-f">' + esc(word) + '</span>';
+        else out += esc(word);
+        i = j; continue;
+      }
+      if(c === '(' || c === ')' || c === '[' || c === ']' || c === '{' || c === '}'){
+        out += '<span class="tok-p">' + c + '</span>'; i++; continue;
+      }
+      out += esc(c); i++;
+    }
+    return out;
+  }
+  document.querySelectorAll('pre code[data-lang]').forEach(function(el){
+    el.innerHTML = colorize(el.textContent);
+  });
+})();
+</script>
+</body>
+</html>

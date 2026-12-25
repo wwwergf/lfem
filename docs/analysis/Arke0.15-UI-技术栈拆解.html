@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arke 0.15.0 UI 技术栈拆解</title>
+<style>
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface-subtle:#f7f8f7;
+  --ink:#17201c; --muted:#68736d; --line:#dfe4e1; --line-strong:#cbd3ce;
+  --green:#156b4a; --green-dark:#0e5238; --green-soft:#e7f2ec;
+  --red:#b83b35; --red-soft:#f8e9e7; --amber:#9a6418; --amber-soft:#f8eedc;
+  --blue:#356a91; --blue-soft:#e7eff5;
+  --code-bg:#0f1a16; --code-ink:#d9e6df;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;line-height:1.7;font-size:15px}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;background:#17231e;color:#edf4f0;padding:22px 16px;border-right:1px solid #25362e}
+.toc .brand{display:flex;align-items:center;gap:11px;padding:0 6px 22px}
+.toc .brand-mark{display:grid;place-items:center;width:38px;height:38px;background:#e7f2ec;color:var(--green-dark);font-weight:800;border-radius:8px;font-size:12px;letter-spacing:.5px}
+.toc .brand strong{display:block;font-size:14px}
+.toc .brand span{display:block;margin-top:2px;color:#97a89f;font-size:11px}
+.toc nav{display:grid;gap:2px}
+.toc a{display:block;padding:7px 10px;border-radius:6px;color:#aebdb5;font-size:13px;border-left:2px solid transparent;transition:.15s}
+.toc a:hover{color:#fff;background:rgba(255,255,255,.06);text-decoration:none}
+.toc a.active{color:#fff;background:#274337;border-left-color:#4fbf8d}
+.toc a.l2{padding-left:24px;font-size:12.5px;color:#8fa29a}
+.toc .toc-label{padding:14px 10px 6px;font-size:10.5px;letter-spacing:1.5px;color:#6f8379;text-transform:uppercase}
+main{min-width:0}
+.hero{background:linear-gradient(135deg,#0e5238 0%,#14573f 45%,#1d3b30 100%);color:#edf4f0;padding:56px 0 44px}
+.hero .wrap{max-width:940px;margin:0 auto;padding:0 32px}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;color:#9dcdb6;text-transform:uppercase;font-weight:600}
+.hero .kicker::before{content:"";width:26px;height:2px;background:#4fbf8d}
+.hero h1{margin:14px 0 10px;font-size:32px;line-height:1.25}
+.hero p{margin:0;color:#b9c9c1;max-width:74ch;font-size:15px}
+.hero .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.hero .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:12px;color:#d8e5de}
+.hero .chip b{color:#fff;font-weight:600}
+.hero .conclusion{margin-top:24px;padding:16px 18px;border-radius:10px;background:rgba(255,255,255,.07);border-left:3px solid #4fbf8d;font-size:14px;color:#cfe0d7}
+.content{max-width:940px;margin:0 auto;padding:48px 32px 90px}
+section{margin-top:52px}
+section:first-child{margin-top:0}
+h2{font-size:24px;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+h2 .sec-no{font-size:13px;font-weight:700;color:#fff;background:var(--green);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
+h3{font-size:17.5px;margin:34px 0 10px;color:#14352a}
+h4{font-size:15px;margin:22px 0 8px;color:#0e5238}
+p{margin:10px 0;color:#2c3731}
+ul,ol{margin:10px 0;padding-left:24px;color:#2c3731}
+li{margin:5px 0}
+.lead{border-left:3px solid var(--green);padding:10px 16px;background:var(--green-soft);border-radius:0 8px 8px 0;font-size:14.5px;color:#173b2d;margin:14px 0}
+.codebox{margin:16px 0;border-radius:10px;overflow:hidden;border:1px solid #1c2d25;background:var(--code-bg);box-shadow:0 6px 18px rgba(20,40,32,.12)}
+.codebox .bar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#14221c;border-bottom:1px solid #22352c;color:#7f9a8e;font-size:11.5px}
+.codebox .bar .dot{width:9px;height:9px;border-radius:50%}
+.codebox .bar .dot:nth-child(1){background:#f0635c}.codebox .bar .dot:nth-child(2){background:#e2b25c}.codebox .bar .dot:nth-child(3){background:#5fc98a}
+.codebox .bar .fname{margin-left:6px;font-family:var(--mono);color:#9fb6ab}
+.codebox pre{margin:0;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:var(--code-ink)}
+.codebox pre code{font-family:inherit;background:none;color:inherit;padding:0}
+.tok-c{color:#6d8a7e;font-style:italic}
+.tok-s{color:#e6c97a}
+.tok-k{color:#7fd6a8;font-weight:600}
+.tok-n{color:#86c5e8}
+.tok-f{color:#d9a7f0}
+.tok-p{color:#c88fd8}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;background:var(--surface);border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.06)}
+th{background:#eef3f0;color:#24402f;text-align:left;padding:10px 14px;font-size:12.5px;letter-spacing:.3px;border-bottom:1px solid var(--line)}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td code,li code,p code{font-family:var(--mono);font-size:12px;background:#e9efec;border:1px solid #dbe2de;border-radius:5px;padding:1.5px 6px;color:#0e5238}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.card h4{margin:0 0 8px}
+.card p{margin:6px 0;font-size:13.5px}
+.callout{border-radius:10px;padding:14px 18px;margin:16px 0;font-size:14px;border:1px solid}
+.callout.info{background:var(--blue-soft);border-color:#c9dbe8;color:#234a66}
+.callout.warn{background:var(--amber-soft);border-color:#e8d9b8;color:#6d4712}
+.callout.ok{background:var(--green-soft);border-color:#c4e0d1;color:#14543a}
+.callout.red{background:var(--red-soft);border-color:#ecc9c6;color:#7c2b27}
+.callout .t{font-weight:700;display:block;margin-bottom:4px}
+.callout p{margin:4px 0;color:inherit}
+.callout code{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.08);color:inherit}
+.layers{display:grid;gap:0;margin:20px 0;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;background:var(--surface)}
+.layer{padding:16px 20px;border-top:1px solid var(--line)}
+.layer:first-child{border-top:none}
+.layer .lname{font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px}
+.layer .lname .badge{font-size:10.5px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:6px}
+.layer .ldesc{font-size:13px;color:var(--muted);margin-top:4px}
+.layer .lfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.layer .lfiles span{font-family:var(--mono);font-size:11.5px;background:#f0f3f1;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:#33453c}
+.l-base{background:#e7f2ec}.l-domain{background:#fff}.l-agent{background:#e7eff5}.l-plain{background:#fafbfa}
+.badge-base{background:#c4e0d1;color:#14543a}.badge-domain{background:#e8d9b8;color:#6d4712}.badge-agent{background:#c9dbe8;color:#234a66}.badge-plain{background:#e2e8e4;color:#33453c}
+.master-tl{position:relative;margin:24px 0;padding-left:34px}
+.master-tl::before{content:"";position:absolute;left:13px;top:8px;bottom:8px;width:3px;background:linear-gradient(#156b4a,#356a91)}
+.master-tl .mt{position:relative;margin:0 0 14px}
+.master-tl .mt .dot{position:absolute;left:-32px;top:8px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--green)}
+.master-tl .mt .ph{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.master-tl .mt .ph .badge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:6px}
+.master-tl .mt .ph .date{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.master-tl .mt .ph .title{font-weight:700;font-size:15px}
+.master-tl .mt .desc{font-size:13px;color:#3a4a42;margin-top:3px}
+.b-a{background:#e7f2ec;color:#14543a}.b-b{background:#dcefe4;color:#14543a}.b-c{background:#f8eedc;color:#6d4712}
+.b-d{background:#f3e8c9;color:#6d4712}.b-e{background:#e7eff5;color:#234a66}.b-f{background:#e8d9b8;color:#6d4712}
+.clever{display:grid;gap:14px;margin:14px 0}
+.cv{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.cv .cv-h{display:grid;grid-template-columns:44px 1fr auto 24px;gap:14px;align-items:center;padding:13px 18px;background:#fafbfa;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.cv .cv-n{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--green)}
+.cv .cv-t{font-weight:800;font-size:14.5px;line-height:1.4}
+.cv .cv-f{font-family:var(--mono);font-size:11px;color:var(--muted);background:#eef2ef;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.cv .cv-b{display:none;padding:6px 18px 16px}
+.cv.open .cv-b{display:block}
+.cv .cv-b p{font-size:13.6px;color:#33423b}
+.cv .cv-b .why{margin-top:10px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border-left:3px solid var(--green);font-size:13px;color:#173b2d}
+.cv .toggle{color:var(--muted);font-size:18px;transition:.2s}
+.cv.open .toggle{transform:rotate(45deg)}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.check li{margin:6px 0;list-style:none;padding-left:28px;position:relative}
+.check li::before{content:"\2713";position:absolute;left:2px;top:0;color:var(--green);font-weight:800}
+.badge-p0{background:#f8e9e7;color:#8a2c26;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p1{background:#f8eedc;color:#7a4f13;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p2{background:#e7eff5;color:#274f6c;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.svgwrap{margin:18px 0;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto;text-align:center}
+.svgwrap svg{max-width:100%;height:auto}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media(max-width:860px){
+  .layout{grid-template-columns:1fr}
+  .toc{display:none}
+  .hero h1{font-size:25px}
+  .dual{grid-template-columns:1fr}
+  .cv .cv-h{grid-template-columns:40px 1fr 24px}
+  .cv .cv-f{display:none}
+}
+</style>
+</head>
+<body>
+<div class="layout"><aside class="toc"><div class="brand"><div class="brand-mark">UI</div><div><strong>Arke0.15-UI-技术栈拆解</strong><span>Arke 0.15 UI 体系</span></div></div><nav id="tocNav"></nav></aside>
+<main><header class="hero"><div class="wrap"><div class="kicker">OpenSource-X · 技术栈拆解</div><h1>Arke 0.15.0 UI 技术栈拆解</h1><p>Rust 2024 + <code>gpui-pre = "=0.3.14"</code>（含 7 个打补丁的上游 crate）：一份「预发布框架怎么当生产用」的样本</p><div class="meta"><span class="chip">分析对象 <b>Arke 0.15.0 的 UI 技术栈（语言/框架/依赖/构建/许可）</b></span><span class="chip">数据来源 <b>本地源码直读（<code>Cargo.toml</code>、<code>crates/ui/Cargo.toml</code>、<code>third_party/README.md</code>、<code>NOTICE</code>、<code>docs/</code>）</b></span><span class="chip">分析日期 <b>2026-12-24</b></span><span class="chip">产物形态 <b>HTML + Markdown</b></span></div><div class="conclusion"><b>结论先行：</b>Arke 的 UI 栈表面是「Rust + GPUI」，实质是<b>「一个精确锁版本 + 7 个补丁 crate + 一套源码守卫」的工程化组合</b>。它把「上游预发布 API 不稳」这个最大风险，用 <code>=0.3.14</code> 精确锁版 + <code>third_party/patches/</code> 可复现补丁 + <code>cargo xtask gpui-patches check</code> 三步抵消掉了。版本要求 <code>rust-version = "1.100"</code>、<code>edition = "2024"</code>，是当前最激进的 Rust 工具链配置之一。</div></div></header><div class="content"><section id="s1"><h2><span class="sec-no">1</span>1. 七维度矩阵</h2><table><thead><tr><th>维度</th><th>Arke 实测</th><th>备注</th></tr></thead><tbody><tr><td>语言与版本</td><td>Rust <code>edition = "2024"</code>、<code>rust-version = "1.100"</code></td><td>2024 edition 是 Rust 1.85 起才稳定的特性集</td></tr><tr><td>UI 框架</td><td><code>gpui = { package = "gpui-pre", version = "=0.3.14" }</code></td><td>crates.io 官方 <code>gpui</code> 停在 0.2.2，<code>gpui-pre</code> 是 Zed 的周快照（0.3.14 = <code>zed@f126950</code>）</td></tr><tr><td>窗口/平台</td><td><code>gpui_platform</code> = <code>gpui-pre-platform = "=0.3.14"</code>；<code>gpui_windows</code> = <code>gpui-pre-windows = "=0.3.14"</code>；Windows 用 <code>windows 0.62</code> 系列 + Win32；Linux 用 <code>x11rb 0.13</code> + <code>zbus 5</code> + <code>ksni 0.3</code></td><td>平台 API 通过 <code>[patch.crates-io]</code> 指向 <code>third_party/</code></td></tr><tr><td>依赖形态</td><td>workspace 14 个 member + <code>third_party</code> 排除在工作区外；<code>resolver = "3"</code></td><td><code>default-members = ["crates/app", "crates/indexd"]</code></td></tr><tr><td>构建与工具</td><td><code>tools/xtask</code>（<code>cargo xtask gpui-patches check/export/apply</code>）、<code>tools/genicon</code>、<code>tools/genfiles</code></td><td>补丁与副本一致性由 <code>check</code> 断言</td></tr><tr><td>测试</td><td><code>gpui</code> 开 <code>test-support</code> feature；<code>arke-ui</code> 定义 <code>test-support</code> feature（固定显示器 / 强制动画 / 录制帧）</td><td><code>crates/ui</code> 129 测试、<code>crates/app</code> 2058 GPUI 测试</td></tr><tr><td>许可证</td><td><b>AGPL-3.0-only</b> + NOTICE 附加条款（§7(b) 署名、§7(c) 来源、§7(d) 名称、§7(e) 商标）+ <code>THIRD_PARTY_NOTICES.md</code></td><td>见 §4</td></tr></tbody></table></section>
+<section id="s2"><h2><span class="sec-no">2</span>2. 直接依赖（<code>crates/ui</code> 视角，最少的一组）</h2><div class="codebox"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">crates/ui/Cargo.toml</span></div><pre><code data-lang="toml">[dependencies]
+arke-core.workspace = true
+gpui.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+raw-window-handle = "0.6"
+serde.workspace = true
+unicode-segmentation.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+gpui_windows.workspace = true       # 鼠标穿过淡出中的 popup（Arke 补丁）
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb.workspace = true              # 显示器/工作区/输入形状</code></pre></div>
+<p>「直接依赖只有 7 个」是这套 UI 栈的一个显著特征：所有绘制、布局、事件、动画、可访问性都从 <code>gpui</code> 来；<code>arke-ui</code> 自己只补了「文本分割（<code>unicode-segmentation</code>）」「锁（<code>parking_lot</code>）」「窗口句柄（<code>raw-window-handle</code>）」「序列化（<code>serde</code>）」四件小事。</p></section>
+<section id="s3"><h2><span class="sec-no">3</span>3. 上游补丁：<code>gpui-pre</code> 的 7 个补丁 crate</h2><p><code>[patch.crates-io]</code>（根 <code>Cargo.toml:277–291</code>）把 6 个上游 crate 替换为本地副本：</p>
+<table><thead><tr><th>补丁 crate</th><th>改了什么（据根 <code>Cargo.toml</code> 注释）</th><th>为什么必须打</th></tr></thead><tbody><tr><td><code>gpui-pre</code></td><td>Windows 下测试也构建可访问性树，测试才能读它（#322）</td><td>否则 2058 个界面测试无法断言 aria</td></tr><tr><td><code>gpui-pre-windows</code></td><td>鼠标可穿过淡出中的 popup</td><td>否则退场幽灵会挡住点击</td></tr><tr><td><code>gpui-pre-linux</code></td><td>Linux 平台侧对应改动</td><td>跨平台一致</td></tr><tr><td><code>gpui-pre-wgpu</code></td><td>渲染后端侧对应改动</td><td>同上</td></tr><tr><td><code>accesskit_windows</code></td><td>菜单项的 key 与 access key 要能到达 UI Automation（#795）</td><td>键盘可达的读屏侧前提</td></tr><tr><td><code>xim-ctext</code></td><td>GPUI 的 X11 输入法客户端只读 UTF-8 段，中文 ibus 会 panic</td><td>否则 X11 上打不了中文</td></tr><tr><td><code>nucleo-matcher</code></td><td>名字以下游非 ASCII 结尾的子串匹配不到（#1648）</td><td>模糊搜索正确性</td></tr></tbody></table>
+<p><b>这 7 个补丁本身就是「技术选型的代价」清单</b>：每一个都对应一个「上游不修，只能自己打」的问题。对 LFEM 的启示是：<b>如果用 GPUI，就要准备好维护这样一套补丁</b>——或者接受对应的缺陷。</p>
+<p>补丁的工程化方式值得抄（<code>third_party/README.md</code>）：</p>
+<ul><li>每个补丁是一个 <code>NNNN-name.patch</code>，按名排序用 <code>git apply</code>；文本在第一个 <code>diff --git</code> 之前是描述。</li><li><code>removed.txt</code> 记录从包里删掉的内容（<code>examples</code>/<code>tests</code>/<code>benches</code>），先于补丁应用，避免补丁携带删除的文件。</li><li><code>version.txt</code> 记录补丁适用的上游版本。</li><li><code>cargo xtask gpui-patches check</code> —— <b>不通过就报错，指名差异文件</b>；<code>export</code> 从副本反写补丁；<code>apply &lt;version&gt;</code> 把补丁重新打到新版本并报告「applied / merged / already upstream / conflicting」。</li><li>升级流程写得像 runbook：<code>apply</code> 冲突 → 手工改或 <code>--force</code> → 改根 <code>Cargo.toml</code> 的 <code>=</code> 版本 → 双平台构建测试 → <code>export</code> 重基。</li></ul></section>
+<section id="s4"><h2><span class="sec-no">4</span>4. 许可证与合规（这一节比技术栈本身更要注意）</h2><p>Arke 的 <code>license = "AGPL-3.0-only"</code>，且 <code>NOTICE</code> 追加了 AGPL 第 7 条允许的附加条款：</p>
+<ol><li><b>署名（7(b)）</b>：源码与交互界面的法律声明中保留 <code>Copyright (C) 2026 Koimsurai</code>。</li><li><b>来源（7(c)）</b>：不得歪曲来源；修改版要「以合理方式标明与原件不同」（例如写明「Arke 的修改版」）。</li><li><b>名称（7(d)）</b>：不得用 Koimsurai 之名推广修改版（声明来源的如实陈述始终允许）。</li><li><b>商标（7(e)）</b>：不授予 Arke 名称/logo 作为修改版名称/logo 的权利（「based on Arke」这类如实陈述始终允许）。</li><li>AGPL 第 5 条还要求修改版携带醒目的「已修改」声明并注明日期。</li></ol>
+<table><thead><tr><th>对 LFEM 的问题</th><th>答案</th></tr></thead><tbody><tr><td>LFEM 是 MIT，能不能把 Arke 的 <code>.rs</code> 文件复制进来？</td><td><b>不能</b>。会把 LFEM 整体带入 AGPL 的 copyleft 范围（含网络交互条款），且必须满足上面的署名/来源/改名/标注修改等义务</td></tr><tr><td>能不能「照抄设计规范」——色值、间距、圆角、时长、曲线？</td><td><b>可以</b>。设计数值、令牌体系、交互模式属于<b>思想/方法</b>，不受著作权保护；自己重写代码不构成复制</td></tr><tr><td>能不能参考 <code>theme.rs</code> 写自己的 <code>theme.rs</code>？</td><td><b>可以</b>，但应当<b>重写而非逐行翻译</b>：变量名、函数组织、注释都要自己写；不要保留原文件的注释与结构痕迹</td></tr><tr><td>能不能抄 <code>docs/design.md</code> 的文字？</td><td>那是文档，受著作权保护。<b>改写</b>成 LFEM 自己的规范文档可以，整段照搬不行</td></tr><tr><td>能不能抄 <code>source_checks.rs</code> 的思路？</td><td>可以——「用测试断言禁止某些写法」是通用工程方法</td></tr></tbody></table>
+<div class="callout red"><span class="t">合规红线</span>本次改造方案给出的所有代码骨架，都是<b>按 Arke 的规范数值与规则重新编写</b>的，不复制任何 Arke 源文件内容。若团队后续需要直接复用 Arke 的某个组件，<b>先做许可证评估</b>（AGPL 传染性 + NOTICE 四项附加条款 + §5 修改声明）。</div></section>
+<section id="s5"><h2><span class="sec-no">5</span>5. 依赖健康度与升级风险</h2><table><thead><tr><th>风险</th><th>说明</th><th>缓解手段（Arke 已有）</th></tr></thead><tbody><tr><td><code>gpui-pre</code> 是周快照，API 周更</td><td><code>=0.3.14</code> 精确锁版，不跟随</td><td>升级是一次独立任务：<code>xtask gpui-patches apply</code> + 双平台测试</td></tr><tr><td>上游可能并入补丁</td><td>补丁会被 <code>export</code> 自动丢弃（「already upstream」）</td><td>自动检测</td></tr><tr><td><code>edition = "2024"</code> + <code>rust-version = "1.100"</code></td><td>工具链门槛高，CI 需固定 nightly/stable 版本</td><td>—</td></tr><tr><td><code>windows 0.62</code> 系列与 <code>windows-core 0.62</code> 必须同步</td><td>注释已写明「keep in step with windows」</td><td>—</td></tr><tr><td><code>LICENSE</code>/<code>NOTICE</code>/<code>TRADEMARK.md</code>/<code>THIRD_PARTY_NOTICES.md</code> 四份文件必须同步维护</td><td>新增依赖要登记</td><td><code>THIRD_PARTY_NOTICES.md</code></td></tr></tbody></table></section>
+<section id="s6"><h2><span class="sec-no">6</span>6. 二开成本评估（给 LFEM 的量化参考）</h2><p>如果 LFEM 决定走「把 Arke 的 UI 体系搬过来」的路线，按依赖形态估成本：</p>
+<table><thead><tr><th>方案</th><th>需要做什么</th><th>成本</th><th>风险</th></tr></thead><tbody><tr><td>A. 直接依赖 <code>arke-ui</code> crate</td><td>把 <code>crates/ui</code> 作为 path 依赖引入，改 <code>Cargo.toml</code> 指向</td><td>低（1 天）</td><td><b>许可证不兼容</b>（AGPL 传染）；且 <code>arke-ui</code> 依赖 <code>arke-core</code>，会拖入整个 Arke 的 core</td></tr><tr><td>B. 抄代码 + 重写</td><td>逐个文件按规范重写 <code>theme.rs</code>/<code>motion.rs</code>/组件</td><td>中（P0 2–3 周，P1 4–6 周）</td><td>重写过程中容易漏掉守卫与边界（如 <code>LAST_TOGGLE</code>、<code>inert</code>）</td></tr><tr><td>C. 抄规范，自建实现（推荐）</td><td>只拿「数值表 + 规则 + 交互模式」，LFEM 自己写 <code>theme.rs</code>/<code>motion.rs</code>/<code>widgets.rs</code></td><td>中（P0 1–2 周，P1 3–5 周）</td><td>需自己补测试；但许可证干净、与现有 9909 行无缝整合</td></tr></tbody></table>
+<p><b>推荐 C，且在 P0 阶段就把守卫测试一起写</b>（见 <code>LFEM-移植Arke-UI改造方案</code>）。理由：LFEM 目前 9909 行、单一浅色主题、<code>widgets.rs</code> 才 747 行——自建的成本远低于「引入 AGPL 依赖后被传染」的代价。</p></section>
+<section id="s7"><h2><span class="sec-no">7</span>7. 工具未采集项（如实标注）</h2><p>以下项目当前环境不具备采集条件，<b>未做推测</b>，附采集命令供后续补全：</p>
+<table><thead><tr><th>项</th><th>状态</th><th>采集方式</th></tr></thead><tbody><tr><td><code>cargo tree</code> 依赖树</td><td>未采集（未在 Arke 目录跑 cargo）</td><td><code>cargo tree -p arke-ui --depth 1</code></td></tr><tr><td>二进制体积 / 构建耗时</td><td>未采集</td><td><code>cargo build -p arke-app --release &amp;&amp; ls -la target/release/</code></td></tr><tr><td><code>cargo clippy -- -W clippy::pedantic</code> 的实际告警数</td><td>未采集</td><td><code>cargo clippy -p arke-ui --all-targets</code></td></tr><tr><td>测试实际通过率</td><td>未采集（只做了静态计数）</td><td><code>cargo test -p arke-ui</code></td></tr><tr><td><code>cargo deny</code> / 漏洞扫描</td><td>未采集</td><td><code>cargo deny check</code></td></tr><tr><td>渲染性能（帧时间）</td><td>未采集</td><td>需运行应用 + 性能分析器</td></tr></tbody></table>
+<div class="codebox"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">采集命令</span></div><pre><code data-lang="bash"># 在 D:/XIAZAI/Arke-0.15.0/Arke-0.15.0 下
+cargo tree -p arke-ui --depth 1
+cargo clippy -p arke-ui --all-targets 2&gt;&amp;1 | tail -40
+cargo test -p arke-ui -- --list 2&gt;&amp;1 | tail -20</code></pre></div>
+<div class="callout info"><span class="t">为什么不做「估」</span>技术栈的质量判断必须建立在实测上。「<code>cargo clippy</code> 大概不会有多少告警」这类结论没有信息量；写明「未采集 + 采集命令」比给一个猜的数更有用。</div></section><footer><span>Arke 0.15.0 UI 技术栈拆解 · 由 Arke0.15-UI-技术栈拆解.md 生成（同一目录下有同名 HTML / MD）</span><span><a href="Arke0.15-UI-架构实现分析.html">架构实现</a> · <a href="Arke0.15-UI-设计演进与设计巧思.html">演进与巧思</a> · <a href="Arke0.15-UI-代码质量评估.html">代码质量</a> · <a href="LFEM-移植Arke-UI改造方案.html">LFEM 改造方案</a> · <a href="Arke0.15-UI-项目全景思维导图.html">思维导图</a></span></footer></div></main></div>
+<script>
+(function(){
+  var nav = document.getElementById('tocNav');
+  var sections = document.querySelectorAll('section[id]');
+  var html = '<div class="toc-label">目录</div>';
+  sections.forEach(function(s){
+    var no = s.querySelector('.sec-no');
+    var t = s.querySelector('h2');
+    if(!t) return;
+    var txt = t.textContent;
+    if(no) txt = txt.replace(no.textContent, '');
+    var label = (no ? no.textContent + ' \u00b7 ' : '') + txt.trim();
+    html += '<a href="#' + s.id + '" data-target="' + s.id + '">' + label + '</a>';
+    s.querySelectorAll('h3').forEach(function(h3){
+      var id = s.id + '-' + h3.textContent.trim().slice(0, 14).replace(/\s+/g, '');
+      h3.id = id;
+      html += '<a class="l2" href="#' + id + '" data-target="' + id + '">' + h3.textContent + '</a>';
+    });
+  });
+  nav.innerHTML = html;
+  var links = nav.querySelectorAll('a');
+  var map = {};
+  links.forEach(function(a){ map[a.dataset.target] = a; });
+  var targets = [];
+  document.querySelectorAll('section[id], h2[id], h3[id]').forEach(function(el){ if(el.id) targets.push(el); });
+  window.addEventListener('scroll', function(){
+    var pos = window.scrollY + 90, current = null;
+    for(var i = 0; i < targets.length; i++){
+      if(targets[i].offsetTop <= pos) current = targets[i];
+    }
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if(current && map[current.id]) map[current.id].classList.add('active');
+  }, {passive:true});
+})();
+
+(function(){
+  document.querySelectorAll('.cv .cv-h').forEach(function(header){
+    header.addEventListener('click', function(){
+      header.parentElement.classList.toggle('open');
+    });
+  });
+})();
+
+(function(){
+  var KEYWORDS = new Set(('fn let mut pub const static struct enum impl trait use mod match if else for while loop return break continue ' +
+    'where type as in ref move async await unsafe extern crate self super ' +
+    'def class import from try except raise with lambda None True False').split(' '));
+  function esc(s){ return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function colorize(code){
+    var out = '', i = 0, n = code.length;
+    while(i < n){
+      var c = code[i];
+      if(c === '/' && code[i+1] === '/'){
+        var j = code.indexOf('\n', i); if(j === -1) j = n;
+        out += '<span class="tok-c">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(c === '"'){
+        var j = i + 1;
+        while(j < n && code[j] !== '"'){ if(code[j] === '\\') j++; j++; }
+        j = Math.min(j + 1, n);
+        out += '<span class="tok-s">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[0-9]/.test(c) && (i === 0 || !/[A-Za-z0-9_]/.test(code[i-1]))){
+        var j = i; while(j < n && /[0-9a-fA-Fx._]/.test(code[j])) j++;
+        out += '<span class="tok-n">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[A-Za-z_\u4e00-\u9fa5]/.test(c)){
+        var j = i; while(j < n && /[A-Za-z0-9_\u4e00-\u9fa5]/.test(code[j])) j++;
+        var word = code.slice(i, j);
+        if(KEYWORDS.has(word)) out += '<span class="tok-k">' + esc(word) + '</span>';
+        else if(/^[A-Z]/.test(word)) out += '<span class="tok-f">' + esc(word) + '</span>';
+        else out += esc(word);
+        i = j; continue;
+      }
+      if(c === '(' || c === ')' || c === '[' || c === ']' || c === '{' || c === '}'){
+        out += '<span class="tok-p">' + c + '</span>'; i++; continue;
+      }
+      out += esc(c); i++;
+    }
+    return out;
+  }
+  document.querySelectorAll('pre code[data-lang]').forEach(function(el){
+    el.innerHTML = colorize(el.textContent);
+  });
+})();
+</script>
+</body>
+</html>

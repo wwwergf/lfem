@@ -1,0 +1,17 @@
+# 中间产物统一放 E 盘（用户要求）：编译产物、模糊测试语料、互操作测试临时文件都在 E:/lfem-build 下。
+[build]
+target-dir = "E:/lfem-build/target"
+
+# 本机只有 x86_64-pc-windows-gnu 工具链；PATH 里的 MinGW gcc 8.1 CRT 与 rustc 1.10x 不匹配，
+# 不启用 self-contained 链接时生成的 exe 会报 STATUS_ENTRYPOINT_NOT_FOUND (0xc0000139)。
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-C", "link-self-contained=yes"]
+
+[env]
+LFEM_WORK_DIR = "E:/lfem-build"
+# GPUI(D3D11 渲染器) 预编译着色器目录：本机无 Windows SDK/fxc.exe，
+# 由 tools/shader-precompile 调用 d3dcompiler_47.dll 生成 16 个 .cso（见 apps/desktop/README.md）
+GPUI_SHADERS_DIR = "E:/lfem-build/gpui-shaders"
+
+[net]
+git-fetch-with-cli = true

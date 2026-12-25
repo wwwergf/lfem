@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arke 0.15.0 UI 体系项目全景思维导图</title>
+<style>
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --surface-subtle:#f7f8f7;
+  --ink:#17201c; --muted:#68736d; --line:#dfe4e1; --line-strong:#cbd3ce;
+  --green:#156b4a; --green-dark:#0e5238; --green-soft:#e7f2ec;
+  --red:#b83b35; --red-soft:#f8e9e7; --amber:#9a6418; --amber-soft:#f8eedc;
+  --blue:#356a91; --blue-soft:#e7eff5;
+  --code-bg:#0f1a16; --code-ink:#d9e6df;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;line-height:1.7;font-size:15px}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+.layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+.toc{position:sticky;top:0;height:100vh;overflow-y:auto;background:#17231e;color:#edf4f0;padding:22px 16px;border-right:1px solid #25362e}
+.toc .brand{display:flex;align-items:center;gap:11px;padding:0 6px 22px}
+.toc .brand-mark{display:grid;place-items:center;width:38px;height:38px;background:#e7f2ec;color:var(--green-dark);font-weight:800;border-radius:8px;font-size:12px;letter-spacing:.5px}
+.toc .brand strong{display:block;font-size:14px}
+.toc .brand span{display:block;margin-top:2px;color:#97a89f;font-size:11px}
+.toc nav{display:grid;gap:2px}
+.toc a{display:block;padding:7px 10px;border-radius:6px;color:#aebdb5;font-size:13px;border-left:2px solid transparent;transition:.15s}
+.toc a:hover{color:#fff;background:rgba(255,255,255,.06);text-decoration:none}
+.toc a.active{color:#fff;background:#274337;border-left-color:#4fbf8d}
+.toc a.l2{padding-left:24px;font-size:12.5px;color:#8fa29a}
+.toc .toc-label{padding:14px 10px 6px;font-size:10.5px;letter-spacing:1.5px;color:#6f8379;text-transform:uppercase}
+main{min-width:0}
+.hero{background:linear-gradient(135deg,#0e5238 0%,#14573f 45%,#1d3b30 100%);color:#edf4f0;padding:56px 0 44px}
+.hero .wrap{max-width:940px;margin:0 auto;padding:0 32px}
+.hero .kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;letter-spacing:2px;color:#9dcdb6;text-transform:uppercase;font-weight:600}
+.hero .kicker::before{content:"";width:26px;height:2px;background:#4fbf8d}
+.hero h1{margin:14px 0 10px;font-size:32px;line-height:1.25}
+.hero p{margin:0;color:#b9c9c1;max-width:74ch;font-size:15px}
+.hero .meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.hero .chip{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:999px;font-size:12px;color:#d8e5de}
+.hero .chip b{color:#fff;font-weight:600}
+.hero .conclusion{margin-top:24px;padding:16px 18px;border-radius:10px;background:rgba(255,255,255,.07);border-left:3px solid #4fbf8d;font-size:14px;color:#cfe0d7}
+.content{max-width:940px;margin:0 auto;padding:48px 32px 90px}
+section{margin-top:52px}
+section:first-child{margin-top:0}
+h2{font-size:24px;margin:0 0 6px;display:flex;align-items:center;gap:12px}
+h2 .sec-no{font-size:13px;font-weight:700;color:#fff;background:var(--green);width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none}
+h3{font-size:17.5px;margin:34px 0 10px;color:#14352a}
+h4{font-size:15px;margin:22px 0 8px;color:#0e5238}
+p{margin:10px 0;color:#2c3731}
+ul,ol{margin:10px 0;padding-left:24px;color:#2c3731}
+li{margin:5px 0}
+.lead{border-left:3px solid var(--green);padding:10px 16px;background:var(--green-soft);border-radius:0 8px 8px 0;font-size:14.5px;color:#173b2d;margin:14px 0}
+.codebox{margin:16px 0;border-radius:10px;overflow:hidden;border:1px solid #1c2d25;background:var(--code-bg);box-shadow:0 6px 18px rgba(20,40,32,.12)}
+.codebox .bar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#14221c;border-bottom:1px solid #22352c;color:#7f9a8e;font-size:11.5px}
+.codebox .bar .dot{width:9px;height:9px;border-radius:50%}
+.codebox .bar .dot:nth-child(1){background:#f0635c}.codebox .bar .dot:nth-child(2){background:#e2b25c}.codebox .bar .dot:nth-child(3){background:#5fc98a}
+.codebox .bar .fname{margin-left:6px;font-family:var(--mono);color:#9fb6ab}
+.codebox pre{margin:0;padding:16px 18px;overflow-x:auto;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:var(--code-ink)}
+.codebox pre code{font-family:inherit;background:none;color:inherit;padding:0}
+.tok-c{color:#6d8a7e;font-style:italic}
+.tok-s{color:#e6c97a}
+.tok-k{color:#7fd6a8;font-weight:600}
+.tok-n{color:#86c5e8}
+.tok-f{color:#d9a7f0}
+.tok-p{color:#c88fd8}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.5px;background:var(--surface);border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.06)}
+th{background:#eef3f0;color:#24402f;text-align:left;padding:10px 14px;font-size:12.5px;letter-spacing:.3px;border-bottom:1px solid var(--line)}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td code,li code,p code{font-family:var(--mono);font-size:12px;background:#e9efec;border:1px solid #dbe2de;border-radius:5px;padding:1.5px 6px;color:#0e5238}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.card h4{margin:0 0 8px}
+.card p{margin:6px 0;font-size:13.5px}
+.callout{border-radius:10px;padding:14px 18px;margin:16px 0;font-size:14px;border:1px solid}
+.callout.info{background:var(--blue-soft);border-color:#c9dbe8;color:#234a66}
+.callout.warn{background:var(--amber-soft);border-color:#e8d9b8;color:#6d4712}
+.callout.ok{background:var(--green-soft);border-color:#c4e0d1;color:#14543a}
+.callout.red{background:var(--red-soft);border-color:#ecc9c6;color:#7c2b27}
+.callout .t{font-weight:700;display:block;margin-bottom:4px}
+.callout p{margin:4px 0;color:inherit}
+.callout code{background:rgba(255,255,255,.55);border-color:rgba(0,0,0,.08);color:inherit}
+.layers{display:grid;gap:0;margin:20px 0;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;background:var(--surface)}
+.layer{padding:16px 20px;border-top:1px solid var(--line)}
+.layer:first-child{border-top:none}
+.layer .lname{font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px}
+.layer .lname .badge{font-size:10.5px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:6px}
+.layer .ldesc{font-size:13px;color:var(--muted);margin-top:4px}
+.layer .lfiles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.layer .lfiles span{font-family:var(--mono);font-size:11.5px;background:#f0f3f1;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:#33453c}
+.l-base{background:#e7f2ec}.l-domain{background:#fff}.l-agent{background:#e7eff5}.l-plain{background:#fafbfa}
+.badge-base{background:#c4e0d1;color:#14543a}.badge-domain{background:#e8d9b8;color:#6d4712}.badge-agent{background:#c9dbe8;color:#234a66}.badge-plain{background:#e2e8e4;color:#33453c}
+.master-tl{position:relative;margin:24px 0;padding-left:34px}
+.master-tl::before{content:"";position:absolute;left:13px;top:8px;bottom:8px;width:3px;background:linear-gradient(#156b4a,#356a91)}
+.master-tl .mt{position:relative;margin:0 0 14px}
+.master-tl .mt .dot{position:absolute;left:-32px;top:8px;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--green)}
+.master-tl .mt .ph{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.master-tl .mt .ph .badge{font-size:11px;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:6px}
+.master-tl .mt .ph .date{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.master-tl .mt .ph .title{font-weight:700;font-size:15px}
+.master-tl .mt .desc{font-size:13px;color:#3a4a42;margin-top:3px}
+.b-a{background:#e7f2ec;color:#14543a}.b-b{background:#dcefe4;color:#14543a}.b-c{background:#f8eedc;color:#6d4712}
+.b-d{background:#f3e8c9;color:#6d4712}.b-e{background:#e7eff5;color:#234a66}.b-f{background:#e8d9b8;color:#6d4712}
+.clever{display:grid;gap:14px;margin:14px 0}
+.cv{background:var(--surface);border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 2px 10px rgba(28,41,34,.05)}
+.cv .cv-h{display:grid;grid-template-columns:44px 1fr auto 24px;gap:14px;align-items:center;padding:13px 18px;background:#fafbfa;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.cv .cv-n{width:44px;height:44px;border-radius:11px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:var(--green)}
+.cv .cv-t{font-weight:800;font-size:14.5px;line-height:1.4}
+.cv .cv-f{font-family:var(--mono);font-size:11px;color:var(--muted);background:#eef2ef;border-radius:6px;padding:2px 8px;white-space:nowrap}
+.cv .cv-b{display:none;padding:6px 18px 16px}
+.cv.open .cv-b{display:block}
+.cv .cv-b p{font-size:13.6px;color:#33423b}
+.cv .cv-b .why{margin-top:10px;padding:10px 14px;border-radius:9px;background:var(--green-soft);border-left:3px solid var(--green);font-size:13px;color:#173b2d}
+.cv .toggle{color:var(--muted);font-size:18px;transition:.2s}
+.cv.open .toggle{transform:rotate(45deg)}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.check li{margin:6px 0;list-style:none;padding-left:28px;position:relative}
+.check li::before{content:"\2713";position:absolute;left:2px;top:0;color:var(--green);font-weight:800}
+.badge-p0{background:#f8e9e7;color:#8a2c26;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p1{background:#f8eedc;color:#7a4f13;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.badge-p2{background:#e7eff5;color:#274f6c;font-size:11px;font-weight:700;padding:2px 8px;border-radius:6px}
+.svgwrap{margin:18px 0;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto;text-align:center}
+.svgwrap svg{max-width:100%;height:auto}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+@media(max-width:860px){
+  .layout{grid-template-columns:1fr}
+  .toc{display:none}
+  .hero h1{font-size:25px}
+  .dual{grid-template-columns:1fr}
+  .cv .cv-h{grid-template-columns:40px 1fr 24px}
+  .cv .cv-f{display:none}
+}
+</style>
+</head>
+<body>
+<div class="layout"><aside class="toc"><div class="brand"><div class="brand-mark">UI</div><div><strong>Arke0.15-UI-项目全景思维导图</strong><span>Arke 0.15 UI 体系</span></div></div><nav id="tocNav"></nav></aside>
+<main><header class="hero"><div class="wrap"><div class="kicker">OpenSource-X · 全景思维导图</div><h1>Arke 0.15.0 UI 体系项目全景思维导图</h1><p>一张图走完「定位 → 技术栈 → 分层 → 链路 → 设计 → 质量 → 演进」</p><div class="meta"><span class="chip">分析对象 <b>Arke 0.15.0 UI 体系（<code>crates/ui</code> + <code>crates/app</code> 界面层）</b></span><span class="chip">数据来源 <b>本地源码直读；<code>theme.rs</code>(3248) / <code>motion.rs</code>(1165) / <code>components/</code>(16 模块) / <code>source_checks.rs</code> / <code>CHANGELOG.md</code></b></span><span class="chip">分析日期 <b>2026-12-24</b></span><span class="chip">产物形态 <b>HTML + Markdown</b></span></div><div class="conclusion"><b>结论先行：</b>Arke 的 UI 体系可以用一句话概括——<b>用 17,757 行设计系统（0 处硬编码色、5301 处令牌引用、129+2058 个测试）把 63 万行 Rust 界面的视觉、动效、可访问性锁在同一套可自动验证的规则里</b>。它的可移植部分（令牌函数化 / 五态 / 源码守卫）已整理为 LFEM 的 P0 清单。</div></div></header><div class="content"><section id="s1"><h2><span class="sec-no">1</span>1. 总览（Mermaid 思维导图）</h2><div class="codebox"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="fname">mindmap.mmd</span></div><pre><code>mindmap
+  root((Arke UI 0.15))
+    定位
+      本地文件管理器
+      Rust 2024 + GPUI
+      976 个 rs / 63 万行
+    技术栈
+      gpui-pre 0.3.14 锁版
+      7 个 third_party 补丁
+      AGPL-3.0 + NOTICE
+    分层
+      app 装配 87k 行
+      ui 组件 16 模块
+      令牌 theme 3248
+      平台 gpui 补丁
+    链路
+      指针 press 判定
+      回调改实体
+      幽灵 120ms 淡出
+      Render 重拼子树
+    设计
+      语义色函数化
+      圆角恒等式
+      五态与焦点环
+      离场幽灵
+      守卫测试
+    质量
+      0 字面色
+      529 处联动
+      巨石四文件 56%
+      守卫漏网 3+7
+    演进
+      0.1 到 0.9 骨架
+      403 柔影
+      438 密度
+      1308 暗色选中</code></pre></div></section>
+<section id="s2"><h2><span class="sec-no">2</span>2. 同源层级树（与上面 Mermaid 一一对应，纯缩进）</h2><div class="codebox"><pre><code data-lang="text">Arke UI 0.15
+├─ 定位
+│  ├─ 本地文件管理器（Windows 优先）
+│  ├─ Rust 2024 + GPUI（gpui-pre 0.3.14）
+│  └─ 976 个 .rs / 631,492 行
+├─ 技术栈
+│  ├─ gpui = gpui-pre "=0.3.14"（Zed 周快照，= zed@f126950）
+│  ├─ third_party 7 个补丁 crate（gpui-pre / windows / linux / wgpu / accesskit_windows / xim-ctext / nucleo-matcher）
+│  └─ AGPL-3.0-only + NOTICE 附加条款（署名/来源/名称/商标）
+├─ 分层（依赖单向）
+│  ├─ 装配层 crates/app（87,358 行，按功能切分）
+│  ├─ 组件层 crates/ui/components（16 模块 / 37 导出，RenderOnce）
+│  ├─ 令牌层 crates/ui（theme 3248 / motion 1165 / text_input 3791 / popup 1731 / 支撑 12 模块）
+│  └─ 平台底 gpui-pre（third_party 补丁）
+├─ 核心链路（点击 → 状态 → 画面）
+│  ├─ 1 指针事件：press.rs 偶数次点击判双击
+│  ├─ 2 回调：ClickHandler → entity.update 改状态
+│  ├─ 3 离场：Leaving::start 存旧视图 120ms，真实状态已关
+│  ├─ 4 布局：app::render 重拼子树，theme::*() 重算缩放
+│  └─ 5 绘制：GPUI 脏区 diff + a11y::sync 每帧 ACTIVE
+├─ 关键设计
+│  ├─ 语义色函数化：墨色 × alpha 叠纸面（5301 处引用）
+│  ├─ 圆角恒等式：外角 − 内距 = 内角（有测试）
+│  ├─ 五态与焦点环：focus_ring = 文字色外扩 2px inset
+│  ├─ 离场幽灵：Leaving&lt;T&gt; inert 淡出 120ms，17 处
+│  ├─ 可打断动效：Slide/remaining 不跳变，Flip&lt;K&gt;/Glide&lt;K&gt;
+│  └─ 守卫测试：source_checks 禁 9 类字面量 + locale 完整性
+├─ 质量与风险
+│  ├─ 好：0 字面色、529 处联动、129 UI 测试、2058 GPUI 测试、0 生产 unwrap
+│  ├─ 弱：4 文件占 56%、text_input 3791 行无切分
+│  ├─ 弱：守卫漏网 3+7 处（正则覆盖不全）
+│  └─ 风险：gpui-pre 精确锁版 + 补丁 rebase；AGPL 传染性
+└─ 演进脉络（CHANGELOG 38 版本）
+   ├─ 0.1 → 0.9：令牌/组件/守卫骨架
+   ├─ #322 Settings 键盘可达
+   ├─ #403 亮色浮层去描边改柔影
+   ├─ #438 Compact 密度对齐资源管理器
+   ├─ #798 暗色菜单软影 + 跟随 tint
+   └─ #1308 暗色选中行 a_selected 提到 0.20</code></pre></div></section>
+<section id="s3"><h2><span class="sec-no">3</span>3. 内联 SVG 全景图</h2><div class="svgwrap">
+<svg viewBox="0 0 960 620" width="960" height="620" role="img" aria-label="Arke UI 体系全景图">
+  <defs>
+    <style>
+      .t  { font-family: ui-sans-serif, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .box { fill: #ffffff; stroke: #cbd3ce; stroke-width: 1; rx: 10; }
+      .box-g { fill: #e7f2ec; stroke: #b7d8c6; stroke-width: 1; rx: 10; }
+      .box-b { fill: #e7eff5; stroke: #c9dbe8; stroke-width: 1; rx: 10; }
+      .box-y { fill: #f8eedc; stroke: #e8d9b8; stroke-width: 1; rx: 10; }
+      .box-r { fill: #f8e9e7; stroke: #ecc9c6; stroke-width: 1; rx: 10; }
+      .lbl { font-size: 12px; fill: #17201c; font-weight: 600; }
+      .sub { font-size: 10px; fill: #5b6a62; }
+      .cap { font-size: 10px; fill: #7a8a82; letter-spacing: 1px; }
+      .ln { stroke: #9fb3a8; stroke-width: 1.3; fill: none; }
+    </style>
+  </defs>
+
+  <text class="t" x="24" y="30" font-size="16" font-weight="700" fill="#0e5238">Arke 0.15 UI 体系 · 全景</text>
+  <text class="t" x="24" y="48" class="cap">17,757 行设计系统 / 976 个 rs / 63 万行 / 0 处硬编码色</text>
+
+  <!-- 左列：链路 -->
+  <rect class="box" x="24" y="70" width="250" height="90"/>
+  <text class="t lbl" x="40" y="94">① 点击 → 状态 → 画面 链路</text>
+  <text class="t sub" x="40" y="114">press 偶数点击 → entity.update</text>
+  <text class="t sub" x="40" y="130">→ Leaving 幽灵 → Render 重拼</text>
+  <text class="t sub" x="40" y="146">→ 脏区 diff → a11y sync</text>
+
+  <!-- 中列：分层 -->
+  <rect class="box-b" x="310" y="70" width="330" height="64"/>
+  <text class="t lbl" x="326" y="94">装配层 · crates/app</text>
+  <text class="t sub" x="326" y="112">87,358 行 / 按功能切分 / 2058 GPUI 测试</text>
+
+  <rect class="box-b" x="310" y="146" width="330" height="64"/>
+  <text class="t lbl" x="326" y="170">组件层 · components/</text>
+  <text class="t sub" x="326" y="188">16 模块 / 37 导出 / RenderOnce</text>
+
+  <rect class="box-g" x="310" y="222" width="330" height="78"/>
+  <text class="t lbl" x="326" y="246">令牌层 · crates/ui</text>
+  <text class="t sub" x="326" y="264">theme 3248 / motion 1165</text>
+  <text class="t sub" x="326" y="280">text_input 3791 / popup 1731</text>
+
+  <rect class="box-y" x="310" y="312" width="330" height="52"/>
+  <text class="t lbl" x="326" y="336">平台底 · gpui-pre 0.3.14</text>
+  <text class="t sub" x="326" y="352">7 个 third_party 补丁 crate</text>
+
+  <line class="ln" x1="310" y1="102" x2="440" y2="102"/>
+  <line class="ln" x1="475" y1="134" x2="475" y2="146"/>
+  <line class="ln" x1="475" y1="210" x2="475" y2="222"/>
+  <line class="ln" x1="475" y1="300" x2="475" y2="312"/>
+
+  <!-- 右列：设计要点 -->
+  <rect class="box-g" x="672" y="70" width="264" height="294"/>
+  <text class="t lbl" x="688" y="94">设计要点</text>
+  <text class="t sub" x="688" y="116">语义色函数化 · 5301 处引用</text>
+  <text class="t sub" x="688" y="134">圆角恒等式 · 外角−内距=内角</text>
+  <text class="t sub" x="688" y="152">五态 + focus_ring（文字色）</text>
+  <text class="t sub" x="688" y="170">Leaving&lt;T&gt; 幽灵 120ms</text>
+  <text class="t sub" x="688" y="188">Slide / Flip / Glide 可打断</text>
+  <text class="t sub" x="688" y="206">spring ζ=.55 ω=11 只位移</text>
+  <text class="t sub" x="688" y="224">LAST_TOGGLE 只动刚点的</text>
+  <text class="t sub" x="688" y="242">AnchoredPopup 独立窗口</text>
+  <text class="t sub" x="688" y="260">overlay 细滚动条 2→6px</text>
+  <text class="t sub" x="688" y="278">源码守卫 9 类字面量</text>
+  <text class="t sub" x="688" y="296">a11y 每帧 ACTIVE</text>
+  <text class="t sub" x="688" y="314">testing 夹具可驱动</text>
+  <text class="t sub" x="688" y="332">reduce-motion 全局终态</text>
+  <text class="t sub" x="688" y="350">#438 / #798 / #1308</text>
+
+  <!-- 底部：质量 -->
+  <rect class="box-r" x="24" y="420" width="300" height="150"/>
+  <text class="t lbl" x="40" y="444">风险与弱项</text>
+  <text class="t sub" x="40" y="464">4 文件占 56% 代码</text>
+  <text class="t sub" x="40" y="480">text_input 3791 行无切分</text>
+  <text class="t sub" x="40" y="496">守卫正则漏网 3+7 处</text>
+  <text class="t sub" x="40" y="512">gpui-pre 精确锁版</text>
+  <text class="t sub" x="40" y="528">AGPL + NOTICE 传染性</text>
+  <text class="t sub" x="40" y="544">a11y 单次 node 无断言</text>
+  <text class="t sub" x="40" y="560">motion 9 个测试</text>
+
+  <rect class="box-g" x="340" y="420" width="300" height="150"/>
+  <text class="t lbl" x="356" y="444">可抄部分（对 LFEM）</text>
+  <text class="t sub" x="356" y="464">令牌函数化（P0-1~4）</text>
+  <text class="t sub" x="356" y="480">五态 + focus_ring（P0-5/6）</text>
+  <text class="t sub" x="356" y="496">elev_* 阴影（P0-7）</text>
+  <text class="t sub" x="356" y="512">守卫测试（P0-9）</text>
+  <text class="t sub" x="356" y="528">Leaving 幽灵（P1-1）</text>
+  <text class="t sub" x="356" y="544">Switch/LAST_TOGGLE（P1-6）</text>
+  <text class="t sub" x="356" y="560">仅学思路：AnchoredPopup</text>
+
+  <rect class="box-b" x="656" y="420" width="280" height="150"/>
+  <text class="t lbl" x="672" y="444">数字基线</text>
+  <text class="t sub" x="672" y="464">theme 3248 行 / 165 函数</text>
+  <text class="t sub" x="672" y="480">129 UI 测试 + 2058 GPUI 测试</text>
+  <text class="t sub" x="672" y="496">0 生产 unwrap / 0 todo</text>
+  <text class="t sub" x="672" y="512">12 unsafe 全在 win_popup</text>
+  <text class="t sub" x="672" y="528">5301 处 theme::*()</text>
+  <text class="t sub" x="672" y="544">107 处 key_stop()</text>
+  <text class="t sub" x="672" y="560">155 处 a11y / label_scope</text>
+
+  <text class="t cap" x="24" y="600">依据：本地源码直读（D:\XIAZAI\Arke-0.15.0\Arke-0.15.0）· 2026-12-24 · 与同目录 5 份报告同源</text>
+</svg>
+</div></section>
+<section id="s4"><h2><span class="sec-no">4</span>4. 一图读完的三条结论</h2><ol><li><b>架构真正的护城河是「令牌函数化 + 源码守卫」</b>，不是组件多。</li><li><b>动效的难点在「离场、打断、少动」</b>（Leaving / Slide / LAST_TOGGLE），而不在进场曲线。</li><li><b>对 LFEM 的抄写顺序是</b>：先令牌函数化与守卫（P0），再动效幽灵与组件重写（P1），最后密度/accent/材质（P2）。</li></ol></section>
+<section id="s5"><h2><span class="sec-no">5</span>5. 六份报告的分工</h2><table><thead><tr><th>报告</th><th>回答的问题</th></tr></thead><tbody><tr><td><code>Arke0.15-UI-架构实现分析</code></td><td>它是怎么搭起来的？模块谁靠谁？</td></tr><tr><td><code>Arke0.15-UI-设计演进与设计巧思</code></td><td>为什么这么设计？14/19 条巧思的第一性原理</td></tr><tr><td><code>Arke0.15-UI-代码质量评估</code></td><td>写得好不好？实测数字与风险清单</td></tr><tr><td><code>Arke0.15-UI-技术栈拆解</code></td><td>用了什么？许可证能不能抄？</td></tr><tr><td><code>LFEM-移植Arke-UI改造方案</code></td><td>我怎么改？P0 12 项 + 代码骨架 + 验收</td></tr><tr><td>本文件（思维导图）</td><td>一张图看完全部</td></tr></tbody></table></section><footer><span>Arke 0.15.0 UI 体系项目全景思维导图 · 由 Arke0.15-UI-项目全景思维导图.md 生成（同一目录下有同名 HTML / MD）</span><span><a href="Arke0.15-UI-架构实现分析.html">架构实现</a> · <a href="Arke0.15-UI-设计演进与设计巧思.html">演进与巧思</a> · <a href="Arke0.15-UI-代码质量评估.html">代码质量</a> · <a href="Arke0.15-UI-技术栈拆解.html">技术栈</a> · <a href="LFEM-移植Arke-UI改造方案.html">LFEM 改造方案</a></span></footer></div></main></div>
+<script>
+(function(){
+  var nav = document.getElementById('tocNav');
+  var sections = document.querySelectorAll('section[id]');
+  var html = '<div class="toc-label">目录</div>';
+  sections.forEach(function(s){
+    var no = s.querySelector('.sec-no');
+    var t = s.querySelector('h2');
+    if(!t) return;
+    var txt = t.textContent;
+    if(no) txt = txt.replace(no.textContent, '');
+    var label = (no ? no.textContent + ' \u00b7 ' : '') + txt.trim();
+    html += '<a href="#' + s.id + '" data-target="' + s.id + '">' + label + '</a>';
+    s.querySelectorAll('h3').forEach(function(h3){
+      var id = s.id + '-' + h3.textContent.trim().slice(0, 14).replace(/\s+/g, '');
+      h3.id = id;
+      html += '<a class="l2" href="#' + id + '" data-target="' + id + '">' + h3.textContent + '</a>';
+    });
+  });
+  nav.innerHTML = html;
+  var links = nav.querySelectorAll('a');
+  var map = {};
+  links.forEach(function(a){ map[a.dataset.target] = a; });
+  var targets = [];
+  document.querySelectorAll('section[id], h2[id], h3[id]').forEach(function(el){ if(el.id) targets.push(el); });
+  window.addEventListener('scroll', function(){
+    var pos = window.scrollY + 90, current = null;
+    for(var i = 0; i < targets.length; i++){
+      if(targets[i].offsetTop <= pos) current = targets[i];
+    }
+    links.forEach(function(a){ a.classList.remove('active'); });
+    if(current && map[current.id]) map[current.id].classList.add('active');
+  }, {passive:true});
+})();
+
+(function(){
+  document.querySelectorAll('.cv .cv-h').forEach(function(header){
+    header.addEventListener('click', function(){
+      header.parentElement.classList.toggle('open');
+    });
+  });
+})();
+
+(function(){
+  var KEYWORDS = new Set(('fn let mut pub const static struct enum impl trait use mod match if else for while loop return break continue ' +
+    'where type as in ref move async await unsafe extern crate self super ' +
+    'def class import from try except raise with lambda None True False').split(' '));
+  function esc(s){ return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function colorize(code){
+    var out = '', i = 0, n = code.length;
+    while(i < n){
+      var c = code[i];
+      if(c === '/' && code[i+1] === '/'){
+        var j = code.indexOf('\n', i); if(j === -1) j = n;
+        out += '<span class="tok-c">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(c === '"'){
+        var j = i + 1;
+        while(j < n && code[j] !== '"'){ if(code[j] === '\\') j++; j++; }
+        j = Math.min(j + 1, n);
+        out += '<span class="tok-s">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[0-9]/.test(c) && (i === 0 || !/[A-Za-z0-9_]/.test(code[i-1]))){
+        var j = i; while(j < n && /[0-9a-fA-Fx._]/.test(code[j])) j++;
+        out += '<span class="tok-n">' + esc(code.slice(i, j)) + '</span>'; i = j; continue;
+      }
+      if(/[A-Za-z_\u4e00-\u9fa5]/.test(c)){
+        var j = i; while(j < n && /[A-Za-z0-9_\u4e00-\u9fa5]/.test(code[j])) j++;
+        var word = code.slice(i, j);
+        if(KEYWORDS.has(word)) out += '<span class="tok-k">' + esc(word) + '</span>';
+        else if(/^[A-Z]/.test(word)) out += '<span class="tok-f">' + esc(word) + '</span>';
+        else out += esc(word);
+        i = j; continue;
+      }
+      if(c === '(' || c === ')' || c === '[' || c === ']' || c === '{' || c === '}'){
+        out += '<span class="tok-p">' + c + '</span>'; i++; continue;
+      }
+      out += esc(c); i++;
+    }
+    return out;
+  }
+  document.querySelectorAll('pre code[data-lang]').forEach(function(el){
+    el.innerHTML = colorize(el.textContent);
+  });
+})();
+</script>
+</body>
+</html>
