@@ -622,3 +622,7 @@ fn win_get_default(subkey: &str) -> Option<String> {
 /// Windows 原生 WebAuthn 认证器封装（webauthn.dll）：注册 / 断言 / PRF。
 /// 非 Windows 平台返回 `Code::Unsupported`，纯函数（clientDataJSON / 错误映射）仍可用。
 pub mod webauthn;
+
+/// GitHub Releases 查询（WinHTTP）：桌面端「关于 → 获取更新」的唯一网络出口（仅用户点击时调用）。
+/// 非 Windows 平台返回 `Code::Unsupported`；解析、仓库名校验与版本比较为纯函数。
+pub mod update;
