@@ -1,41 +1,169 @@
-# LFEM — 本地文件加密管理器（Rust 版）
+# LFEM — 本地优先的文件加密与密钥管理工具
 
-用 **Rust 全栈**实现：流式认证加密容器、可与 GnuPG 互通的 OpenPGP、信封加密密钥库（Vault）+ OS 信任根、哈希链审计日志，以及命令行 `lfem` 与 **GPUI** 原生桌面端 `lfem-desktop`。
+**简体中文** | [English](README.en.md)
 
-> 安全边界、攻击者模型、残余风险：见 [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md)
-> 格式规格、测试矩阵、模糊测试与外部审计指引：见 [`docs/AUDIT.md`](docs/AUDIT.md)
-> 桌面端界面设计规范系统（色彩 / 组件 / 排版 / 动效 / 可访问性 / 验收清单）：见 [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md)
-> 多语言（zh-CN / en-US）方案与词条规范：见 [`docs/I18N.md`](docs/I18N.md)
-> 桌面端构建（GPUI 着色器预编译）：见 [`apps/desktop/README.md`](apps/desktop/README.md)
+**Rust 全栈 · 原生桌面 · 完全离线** —— 把「文件加密、OpenPGP 互通、硬件密钥保护的密钥库、防篡改审计」装进一个不联网的 Windows 原生应用。
+
+LFEM 用同一套 Rust 核心同时驱动命令行 `lfem` 与 GPUI 桌面端 `lfem-desktop`：文件只在本机加解密，不依赖账号、云服务或浏览器内核。它既适合个人与团队保护敏感文件，也提供可审计的格式规格、威胁模型与测试证据，经得起较真。
+
+> 安全边界、攻击者模型、残余风险：[`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md)
+> 格式规格、测试矩阵、模糊测试与审计指引：[`docs/AUDIT.md`](docs/AUDIT.md)
+> 桌面端界面设计系统：[`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) · 多语言方案：[`docs/I18N.md`](docs/I18N.md) · 桌面端构建说明：[`apps/desktop/README.md`](apps/desktop/README.md)
 
 ---
 
-## 组成
+## 为什么是 LFEM
 
-| 路径 | 产物 | 说明 |
+### 1. 本地优先，没有网络面
+
+- 不发起网络请求：无账号、无云同步、无遥测、无在线更新检查；状态栏常驻「本机离线运算 · 文件不上传」。
+- 文件、口令、密钥材料只在本机内存与磁盘间流转；配置目录默认 `%APPDATA%\LFEM`（可用 `LFEM_HOME` 覆盖）。
+
+### 2. 全栈 Rust，原生而非网页壳
+
+- 从密码学、文件格式到界面全部用 Rust 实现；桌面端基于 **GPUI 0.3 + DirectX 11**，**没有 WebView、Electron、Tauri 或 JS 运行时**——既没有网页沙箱逃逸面，也无需打包一整个浏览器。
+- 体积克制：release 构建 `lfem-desktop.exe` 约 15 MB、`lfem.exe` 约 2 MB、`lfem-fuzz.exe` 约 1.7 MB。
+- CLI 与桌面端共用同一个核心库，行为、格式与安全策略不会分叉。
+
+### 3. 现代流式加密容器（LFEM v3）
+
+- **Argon2id + 分块 AES-256-GCM**：默认 Argon2id 64 MiB / t=3 / p=1，可选 fast（16 MiB）、paranoid（256 MiB）与 PBKDF2-SHA256 600k 兼容档；对称算法支持 AES-256/192/128-GCM。
+- **无尺寸上限、内存 O(1)**：按块流式加解密，分块大小 4 KiB–16 MiB 可配（桌面端预设 64 KB / 256 KB / 1 MB / 4 MB）；支持取消与失败自动清理，不留下半截明文或临时文件。
+- **防重排、防截断、防跨容器挪块**：每块 nonce 绑定序号与末块标记，AAD 绑定整个头部哈希；文件尾 footer 携带分块数、明文字节数与整文件内容哈希，解密结束时统一校验并拒绝任何多余字节。
+- **对不可信输入保持克制**：头部来自不可信数据，先做字段与 KDF 参数上下界校验（防内存炸弹）；「本代不支持」与「文件损坏/被篡改」用不同错误码区分（`E_UNSUPPORTED` vs `E_FORMAT`），方便上层提示升级而非误报损坏。
+- **压缩在加密之前**（DEFLATE），且支持可选的先压缩后加密流程（长度侧信道边界见威胁模型）。
+
+### 4. 一个文件，三种开启方式
+
+| 加密方式 | 谁能解开 | 说明 |
 | --- | --- | --- |
-| `crates/lfem-core` | 库 | 纯算法：LFEM v3 容器（Argon2id + 分块 AES-256-GCM + footer 内容哈希）、流式/可取消、分块 Merkle 哈希与包含证明、OpenPGP 子集（Armor/包/S2K/密钥/PKESK/SKESK/SEIPD+MDC/分离签名）、Vault、审计链、WebAuthn 校验与 PRF 派生 |
-| `crates/lfem-platform` | 库 | Windows 凭据管理器、DPAPI、HKCU 右键菜单、配置路径（`%APPDATA%\LFEM`，可用 `LFEM_HOME` 覆盖）、Windows 原生 WebAuthn API（`webauthn.dll`：注册 / 断言 / PRF / 删除平台凭证） |
-| `crates/lfem-i18n` | 库 | 零依赖词条库（仅 std）：zh-CN / en-US 各 847 条，`include_str!` 编译期内嵌、`Locale` / `detect` / `ts` / `t` 插值与回退链；桌面端已全量接入，CLI 待接入 |
+| 口令 | 持有口令的人 | Argon2id 派生内容密钥（CEK） |
+| 公钥（可多收件人） | 持有对应私钥的人 | RSA-OAEP-SHA256（OpenPGP RSA `.asc` 或 PEM）与 ECDH-P256 + HKDF-SHA256（PEM）自动识别 |
+| 混合 | 口令持有者 **或** 任一收件人 | 同一把随机 CEK 既用口令封装，又按各收件人公钥封装 |
+
+桌面端解密按魔数自动识别 `.lfem` 容器与 OpenPGP 报文；容器按 `key_mode` 自动尝试口令与私钥通道，口令错时回退私钥通道。
+
+### 5. 可以和 GnuPG 互相收发
+
+内置 **OpenPGP 子集**：ASCII Armor（CRC-24、流式编解码）、新旧包格式与部分长度、S2K、v4 密钥与子包、RSA 2048/3072/4096 密钥生成、PKESK、SKESK、SEIPD v1（AES-128/192/256 + CFB-128 + MDC）、ZIP 字面量、分离签名 v4（RSA + SHA-256/384/512）。
+
+- 与 **GnuPG 2.4.9** 的 4 项双向互操作测试全部通过：GPG 密钥 → LFEM 解析/加密；LFEM 生成密钥 → GPG 导入/加密 → LFEM 解密；对称口令双向；分离签名双向。
+- 安全策略默认收紧：拒绝 SHA-1 自签/绑定、拒绝 <2048 位 RSA、强制过期检查；需要兼容旧资料时用显式开关（`--allow-legacy-sha1` / `--allow-weak-rsa` / `--allow-expired`），并在 stderr 留下安全提示。
+
+### 6. 信封加密密钥库 Vault
+
+Vault 不直接保存「用口令加密的私钥」，而是用一把只在解锁时存在于内存的 **32 字节随机主密钥 MK** 统一加密所有条目，再由多把 KEK 封套保护 MK：
+
+```
+封套 A：主口令 ── Argon2id ─────────────► KEK_pw ─┐
+封套 B：Windows 凭据管理器随机 32B KEK ──────────┼─► AES-256-GCM 封装 MK
+封套 C：DPAPI 保护的 KEK ──────────────────────┤
+封套 D：WebAuthn PRF 输出 ── HKDF-SHA256 ──► KEK_w ┘
+```
+
+- **多把钥匙开同一把锁**：口令封套与 OS 凭据管理器 / DPAPI / 硬件密钥封套互为主备，任意一把即可解锁。
+- **元数据也被认证**：封套与条目密文的 AAD 绑定 `vault_id`、条目 id、名称、类别、时间与轮换/吊销状态；改任何字段都会导致解封或取用失败。
+- **可运营的密钥生命周期**：新增、重命名、轮换（旧条目保留为只读 `rotated` 可追溯）、吊销（立即不可读，返回 `E_REVOKED`）；`generation` 单调递增便于判断新鲜度。
+- **空闲自动锁定**：默认 900 秒，桌面端每 120 ms 心跳检查并显示倒计时；锁定后内存主密钥被丢弃。
+- **并发安全**：写盘持跨进程协作锁并校验代际，检测到其他实例并发写入时拒绝覆盖；临时文件使用独占随机名 + 原子替换。
+
+### 7. 硬件密钥作为信任根（WebAuthn PRF）
+
+- 通过 Windows 原生 `webauthn.dll` 完成注册与断言，按 API 版本自动降级兼容旧系统。
+- 认证器返回的 **PRF 输出经 HKDF-SHA256 派生 KEK**，用来解封 Vault 主密钥——**硬件里的私钥从不离开认证器**。
+- 校验 `rpIdHash`、UP/UV、`challenge`、`origin`、ES256 签名、凭证 ID 一致性与签名计数器单调，抵御克隆与重放；本机只保存公开信息（凭证 ID、COSE 公钥、AAGUID、sign_count 等），且整份记录经 DPAPI 加密落盘。
+- 真机完整回环已验证：注册 → 重启 → 用硬件密钥解锁（`sign_count` 递增、审计记录 `via:"webauthn-prf"`），并用换盐对照确认 PRF 原始盐生效。
+
+### 8. 防篡改的审计日志
+
+- `audit.jsonl` 为 SHA-256 哈希链：每条记录覆盖前序哈希与规范化后的全部字段（长度前缀编码，杜绝字段拼接歧义）。改任意字段、删中间行、调整顺序都会被 `lfem audit verify` 发现。
+- **Vault 锚定**：`vault anchor` 把当前 `{entries, head_hash}` 写入 Vault，且锚点只增不减；即使日志被截断或回滚，只要手里有任一次锚点就能发现。
+- 覆盖密钥库生命周期、WebAuthn 注册/解锁/移除、口令与封套变更、密钥导出等关键操作；流式 JSONL 校验为 O(1) 内存，并对条数/单行/文件大小设硬上限。
+- 诚实边界：单机锚点不能防「整机回滚」，高保证场景需把锚点外送（U 盘、工单、另一台机器）。
+
+### 9. 大文件与完整性工具
+
+- 流式 SHA-256，以及**分块 Merkle 树**（叶子默认 1 MiB，可配 1 B–64 MiB；域分离哈希，奇数节点上提，空输入固定根）。
+- 内存 O(log N) 的增量上卷与**包含证明**生成/独立校验（证明深度上限 64，越界参数直接拒绝）。
+
+### 10. 原生桌面体验
+
+`lfem-desktop` 是从零设计的 GPUI 原生壳，而不是把命令行套壳：
+
+- **两栏结构**：32 px 合并顶栏（图片 Logo、五个文字菜单、名词解释、窗口按钮）+ 左侧 232 px 侧栏（加密 / 解密 / 密钥库 / 审计 / 日志，可收起为 56 px 纯图标栏并持久化）+ 主任务区 + 状态栏。
+- **渐进披露**：参数卡默认只露「加密方式 / 加密格式」，其余收进「高级选项…」，且按所选格式过滤（OpenPGP 下不显示 LFEM 专有参数）。
+- **文件队列**：拖放或系统文件对话框添加（文件夹递归、上限 3000、自动去重）；每行显示类型、大小、状态、进度、速率、ETA；支持取消、重试、定位与按状态筛选；同名输出绝不覆盖，自动追加序号。
+- **结果抽屉**：批处理结果、错误与校验信息在主面板底部抽屉呈现，可复制、可留档；Esc 按层级逐层关闭。
+- **一屏上手引导**：首次启动用一屏说明核心承诺，之后可从「帮助 → 快速上手…」重看。
+- **完整弹窗族**：加密选项、生成/查看密钥、工具、关于、名词解释等统一居中窄卡；密钥库、审计、日志是常驻主面板视图而非弹窗。
+- 亮 / 暗双主题、可关闭动效（`reduce_motion` 不排帧）、zh-CN / en-US 双语（847×2 词条）即时切换、自绘输入控件支持选区与 IME、文件行右键菜单与 `Shift+F10`、破坏性操作分级与可撤销删除、提示与错误就近报错。
+- Windows 集成：系统原生文件对话框、凭据管理器、DPAPI、HKCU 右键菜单（免管理员安装，可完整卸载）；GUI 子系统启动**不弹黑色控制台窗口**。
+- 品牌图标与 exe / 任务栏图标均已内嵌（亮/暗主题各一套透明底 Logo，多尺寸 `.ico` 资源编进 exe）。
+
+### 11. 把工程纪律变成可执行的护栏
+
+- **39 条源码守卫**固化设计约束：颜色/字号/圆角/阴影只能来自主题令牌，动效只能走声明式槽位，词条只能来自双语词库，浮层必须归还焦点，拖放监听必须挂在正确落点，图标资源与 exe 图标必须为指定文件……把「约定」变成编译后立刻失败的测试。
+- **202 个自动化测试全绿**、`cargo check --workspace --all-targets` 零警告：核心算法 94、GnuPG 互操作 4、平台层 10、CLI 11、i18n 7、桌面端 73（含 39 条守卫）、模糊器自检 3。
+- **确定性模糊测试器**：10 个解析目标、公开语料构造与可回放崩溃样本；系统自审后修复 1 个 Armor 多字节 panic，复测三轮累计 **124 600 次执行、0 崩溃**。
+- **安全审计闭环**：2026-12-24 的系统性安全审计发现 17 项问题（4 项 High/Medium + 13 项 Low），全部修复并新增 29 个回归测试，覆盖路径穿越、临时文件竞态、审计限长、凭证记录完整性、文件锁并发、CLI 加固等。
+- **文档与实现同步**：格式规格、威胁模型、安全审计、设计系统、国际化方案与测试矩阵均可独立复核。
+
+---
+
+## 功能一览
+
+| 能力 | 你能做什么 |
+| --- | --- |
+| 文件加解密 | 口令 / 公钥（多收件人）/ 混合三种方式；AES-256/192/128-GCM 分块流式；先压缩或直接加密；自动识别格式；防篡改与截断 |
+| OpenPGP | 生成 RSA 密钥；公钥/口令加解密；分离签名与验签；与 GnuPG 2.x 互通 |
+| 密钥库 Vault | 主口令 / Windows 凭据管理器 / DPAPI / WebAuthn PRF 多封套保护；条目新增、轮换、吊销、导出；自动锁定 |
+| 硬件密钥 | 注册 / 解锁 / 移除 WebAuthn 平台凭证；PRF 派生 KEK，不落盘、不进日志 |
+| 审计 | 追加式 JSONL 哈希链 + Vault 锚定；整链校验与流式校验 |
+| 完整性 | 流式 SHA-256；分块 Merkle 根与包含证明的生成/验证 |
+| 自动化 | 全功能 CLI、稳定退出码、`--json` 输出、可取消任务与失败清理 |
+| 桌面端 | GPUI + D3D11 原生界面、拖放四态反馈、队列进度/ETA、结果抽屉、多语言、亮暗主题、右键菜单 |
+| 安全测试 | 202 个测试、39 条源码守卫、10 目标模糊器、核心库零 `unsafe`、纯 Rust 解析器 |
+
+---
+
+## 项目结构
+
+| 路径 | 产物 | 职责 |
+| --- | --- | --- |
+| `crates/lfem-core` | 库 | 纯算法：LFEM v3 容器、流式 AEAD 与 KDF、Merkle 树与证明、OpenPGP 子集、Vault、审计链、WebAuthn 校验与 PRF 派生、文件锁 |
+| `crates/lfem-platform` | 库 | Windows 平台调用：凭据管理器、DPAPI、HKCU 右键菜单、配置路径、`webauthn.dll` 原生封装 |
+| `crates/lfem-i18n` | 库 | 零依赖词条库（仅 std）：zh-CN / en-US 各 847 条，编译期内嵌，检测/插值/回退 |
 | `crates/lfem-cli` | `lfem.exe` | 容器 / 完整性 / OpenPGP / Vault / 审计 / 右键菜单 全部子命令 |
-| `crates/lfem-fuzz` | `lfem-fuzz.exe` | 确定性变异模糊测试器（10 个解析目标，语料/崩溃/摘要写 `E:/lfem-build/fuzz`） |
-| `apps/desktop` | `lfem-desktop.exe` | GPUI 0.3 + D3D11 原生桌面壳（**P1 两栏骨架**：合并顶栏（品牌 Logo 图片 + `LFEM`、五个纯黑文字菜单、右侧只剩 Lucide 书本图标＝名词解释目录、最右 Lucide 线性窗口按钮、窗口拖拽只认顶栏（RUI3：删整窗拖拽层，引导期间禁拖））+ 左侧 `232px` 窄侧栏（加解密 / 密钥库 / 审计 / 日志 4 个持久入口）+ 主任务区（方向分段 → 参数卡默认只露「加密方式 / 加密格式」、其余收进「高级选项…」且按格式过滤 → 文件队列 → 底部可关闭**结果抽屉**）+ 状态栏；**单屏引导**（`GUIDE_STEPS = 1`，写 `onboarding.json`，仅首次自动显示）；整体白底（暖纸面 `paper_warm()` 只用于空态卡与引导承诺条）、弹窗居中窄卡（顶部居中大图标 + 居中标题 + 右上角唯一 ×、圆角完整、四角无白角）；同名输出自动加序号；任务队列含进度/ETA/取消/重试/定位；密钥库（口令 / OS KEK / **硬件密钥 WebAuthn PRF 封套**）/审计日志/日志/工具弹窗；后台作业线程、无控制台窗口） |
+| `crates/lfem-fuzz` | `lfem-fuzz.exe` | 确定性变异模糊测试器（10 个解析目标，语料/崩溃/摘要落盘） |
+| `apps/desktop` | `lfem-desktop.exe` | GPUI 0.3 + D3D11 原生桌面壳、主题/动效/组件库、守卫测试与设计系统 |
 | `tools/shader-precompile` | 小工具 | 无 Windows SDK 时调用 `d3dcompiler_47.dll` 预编译 GPUI 着色器 |
 
-所有编译产物、测试临时目录、fuzz 语料都放在 **E 盘** `E:/lfem-build`（见 `.cargo/config.toml`）。
+依赖方向清晰：`lfem-core` 不调用操作系统 API；平台差异收敛在 `lfem-platform` 与 `apps/desktop`；CLI、桌面端、fuzzer 都只依赖核心库。
 
 ---
 
 ## 快速开始
 
-```bash
-export PATH="/c/Users/daoke/.cargo/bin:$PATH"      # 本机 cargo 不在默认 PATH
-cargo build                                        # 核心 + CLI + fuzz + 着色器工具
-E:/lfem-build/target/debug/lfem.exe --help
-```
+环境要求：**Windows 10/11 x64**、Rust 稳定版工具链。仓库的 `.cargo/config.toml` 将构建产物统一放到 `E:/lfem-build`（原作者机器约定），可自行修改或删除该段以使用默认 `target/`。
 
 ```bash
-# 1) 口令加密 / 解密（流式，无尺寸上限）
+# 构建核心 + CLI + fuzz + 着色器工具（默认集合不含 GPUI 桌面端）
+cargo build --release
+
+# CLI 产物
+E:/lfem-build/target/release/lfem.exe --help
+
+# 桌面端（首次请按 apps/desktop/README.md 预编译 GPUI 着色器）
+cargo build --release -p lfem-desktop
+E:/lfem-build/target/release/lfem-desktop.exe
+```
+
+> 桌面端 exe / 任务栏图标由 `apps/desktop/build.rs` 编译 `icon.rc` 内嵌（GNU 工具链需 PATH 中有 `windres`，MSVC 工具链需 `rc.exe`）。
+
+### 命令行速览
+
+```bash
+# 1) 口令加密 / 检视 / 解密（流式，无尺寸上限）
 lfem encrypt report.docx --passphrase-file pw.txt          # → report.docx.lfem
 lfem inspect report.docx.lfem --json
 lfem decrypt report.docx.lfem --passphrase-file pw.txt
@@ -52,15 +180,15 @@ lfem pgp decrypt note.txt.asc --key wang.sec.asc --passphrase s3cret
 lfem pgp sign note.txt --key wang.sec.asc --passphrase s3cret --sig note.txt.sig
 lfem pgp verify note.txt --sig note.txt.sig --key wang.pub.asc
 
-# 4) Vault（信封加密密钥库）：口令封套 + OS 凭据管理器 KEK 封套
+# 4) Vault：多封套密钥库 + 审计锚定
 lfem vault create --passphrase-file pw.txt
 lfem vault add-kek --os --label "Windows 凭据管理器" --passphrase-file pw.txt
 lfem vault add-key "部署签名密钥" --material wang.sec.asc --passphrase-file pw.txt
 lfem vault list
-lfem vault anchor --passphrase-file pw.txt      # 把审计链头写入 Vault 锚点
+lfem vault anchor --passphrase-file pw.txt
 lfem audit verify
 
-# 5) Windows 右键菜单（HKCU，无需管理员；可完整卸载）
+# 5) Windows 右键菜单（HKCU，无需管理员，可完整卸载）
 lfem menu install
 lfem menu status
 lfem menu uninstall
@@ -68,44 +196,66 @@ lfem menu uninstall
 
 退出码：`0` 成功；`2` 用法错误；`3` 认证/口令错误；`4` 已锁定；`5` 吊销/信任失败；`130` 取消；`1` 其他。
 
-桌面端（GUI 子系统，启动不弹控制台）：
+### 测试与模糊测试
 
 ```bash
-# 首次需按 apps/desktop/README.md 预编译 GPUI 着色器到 E:/lfem-build/gpui-shaders
-cargo build -p lfem-desktop
-E:/lfem-build/target/debug/lfem-desktop.exe
+cargo test --workspace              # 202 个测试（核心、互操作、平台、CLI、i18n、桌面、fuzz 自检）
+cargo test -p lfem-desktop guards   # 39 条设计与词条源码守卫
+cargo check --workspace --all-targets
 
-# release
-cargo build --release -p lfem-cli -p lfem-fuzz -p lfem-desktop
-E:/lfem-build/target/release/lfem-desktop.exe
+lfem-fuzz --list                    # 列出 10 个解析目标
+lfem-fuzz --iters 1500              # 全目标快速回归
+lfem-fuzz --target armor --iters 4000
+lfem-fuzz --target armor --replay <样本.bin>
 ```
-
-桌面端要点：**P1 两栏骨架 + 视觉令牌收敛**（2026-12-25《整改 UI 建议》P1 全量）——**合并 40px 顶栏**（`TOPBAR_H = 40`，`appears_transparent: true` 隐藏系统标题栏，白底 + 1px 底边线，由 `views::render_topbar` 绘制：左侧品牌 Logo 图片（RUI4 起为 `assets/logo.png` 20×20）+ `LFEM`；五个纯黑文字菜单「文件(F) / 密钥(K) / 工具(T) / 查看(V) / 帮助(H)」平铺无底色块、悬停浅灰圆角底、点击向下展开面板；右侧**只剩一个** Lucide `BOOK_OPEN` 书本图标「名词解释目录」（旧「操作日志」卷轴入口已移除，日志改由侧栏第 4 项与「查看 → 日志…」进入）；最右 Lucide 线性窗口按钮，关闭悬停 `TOPBAR_CLOSE #c42b1e` 红底白图标；RUI3 起窗口拖拽只认顶栏品牌块与中部空白条〔`WindowControlArea::Drag`〕，不再铺整窗 `#window-drag-surface`）。**左侧窄侧栏** `render_sidebar`（`sidebar_w()=232` 逻辑 px，宽 `220–260`，白底 + 右 `line_soft()` 边；4 个持久入口「加解密 / 密钥库 / 审计 / 日志」= `Nav::{Work, Vault, Audit, Log}`，选中态常显：浅靛 `primary_soft()` 底 + 2px `primary()` 指示条 + `primary()` 图标 + `text()` SEMIBOLD，不铺主色实底；点 Vault/Audit/Log 与菜单动作共用同一套加载逻辑并弹出对应弹窗，关弹窗或 Esc 后高亮复位「加解密」）。**主任务区**：页签条（`seg_track` 合并「加密 / 解密」无图标页签 + 中性队列胶囊 + 空队列时只有一枚 `BtnKind::Action`「开始加密」，运行中换 `Danger`「取消任务」，`btn-add-files` 仅队列非空时出现在右侧）+ **参数卡渐进披露**（默认只露「加密方式」口令/公钥/混合、「加密格式」LFEM 容器/OpenPGP、口令 + 确认口令、`高级选项…` 链接；展开后按格式过滤：LFEM 容器 = 对称算法 + KDF 档位 + 分块大小 + 压缩开关，OpenPGP = 对称算法 + ASCII Armor + ZIP 压缩；解密页无折叠）+ 文件队列（空态暖纸面卡片：虚线 `line_soft()` 边 + `bg(paper_warm())` + 40×40 墨色 `action()` 方块 `icon_lg()` + `type_page_title()=22` 标题 + `fs_sm` 说明 + `Normal`「添加文件…」）+ **底部结果抽屉** `render_drawer`（`ResultDrawer { title, text }`，宽 `drawer_w()=760` 随缩放、`popover_bg()/popover_border()/popover_radius()/elev_surface()`、`#result-drawer`、`#drawer-title` `Role::Heading` + `#drawer-x` 关闭、深色 `LOG_*` 输出面板、底栏「复制」`Normal`；Esc 逐层顺序 引导 → 名词解释 → 弹窗 → 结果抽屉 → 菜单；旧 `Modal::Result` / `modal_result` 已删）+ 状态栏。**单屏引导** `render_guide`（`GUIDE_STEPS = 1`，宽 620、`paper_warm()` 头部 + 承诺条、`#guide-heading` `type_page_title()`、mock 示意、唯一 `Action`「开始使用」+「跳过」链接；完成后写 `%LFEM_HOME%\onboarding.json`，可在「帮助 → 快速上手…」重看）。弹窗族（加密选项 / 生成密钥 / 查看密钥 / 密钥库 / 审计日志 / 日志 / 工具 / 关于 / 名词解释）仍是居中窄卡；添加文件/选密钥用 Windows 自带文件对话框（comdlg32，多选）；加密可选 AES-256/192/128-GCM 与口令 / 公钥（RSA-OAEP-SHA256 或 ECDH-P256，可多收件人）/ 混合，以及 OpenPGP（AES-256/192/128，RSA 公钥或口令）；解密自动识别容器/报文并自动尝试口令与私钥通道；输出已存在时在扩展名前自动加 ` (1)`、` (2)`，不覆盖。详见 [`apps/desktop/README.md`](apps/desktop/README.md)。
 
 ---
 
-## 测试与模糊测试
+## 安全设计速览
 
-```bash
-cargo test -p lfem-core -p lfem-platform    # 核心 94 + GnuPG 互操作 4 + 平台 10
-cargo test -p lfem-cli                      # 7 个可执行级集成测试 + 4 个单元（H-01/M-01 回归）
-cargo test -p lfem-desktop                  # 73 个：后台作业 7（含 en-US 回环）+ 纯逻辑 3 + 原生对话框多选解析 1 + 引导/外观/语言/撤销解析 7 + WebAuthn 桌面集成 9 + 动效 7 + 守卫 39（设计 37[含去蓝化 2 条 + P1 6 条 + P2 首批 5 条 + P2 后续 3 条 + P3 拖放落点 1 条 + R 系列 4 条 + RUI/RUI2 1 条 + RUI4 1 条 + RUI5 1 条] + 词条 2）
-cargo test -p lfem-i18n                     # 7 个：双语 key/占位符一致、无残留汉字、助记符唯一、检测优先级、插值回退、界面文案守卫
-cargo test -p lfem-fuzz                     # 3 个模糊器自检
+| 主题 | 做法 |
+| --- | --- |
+| 文件加密 | Argon2id 派生 CEK；HKDF 分离加密密钥与 nonce 前缀；每块 AES-GCM 的 nonce 与 AAD 绑定序号、末块标记与头部哈希；footer 整文件内容哈希 |
+| 公钥封装 | RSA-OAEP-SHA256 / ECDH-P256 + HKDF-SHA256；多收件人各自封套；混合模式共享同一 CEK |
+| 密钥库 | 随机主密钥 MK 加密条目；多 KEK 封套（口令 / 凭据管理器 / DPAPI / WebAuthn PRF）；AAD 绑定全部元数据 |
+| 硬件密钥 | 私钥不出认证器；PRF → HKDF-SHA256 → KEK；签名计数器单调；仅存公开记录且经 DPAPI 加密 |
+| 审计 | SHA-256 哈希链 + Vault 锚点；`schema` 版本兼容；流式校验 O(1) 内存 |
+| 内存与临时文件 | 敏感中间值用 `Zeroizing` 尽早清零；临时文件独占随机名 + 原子替换 + 失败清理；解密输出默认不越出输入目录 |
+| 解析面 | 无 WebView / JS 运行时；纯 Rust 解析器 + 模糊测试；KDF 参数与头部长度有硬上限 |
+| 降级与政策 | 弱算法/短密钥/过期证书默认拒绝；兼容开关显式开启并留痕；未知枚举值拒绝而非猜测（`E_UNSUPPORTED`） |
 
-E:/lfem-build/target/debug/lfem-fuzz.exe --list
-E:/lfem-build/target/debug/lfem-fuzz.exe --iters 1500                 # 全目标，默认种子
-E:/lfem-build/target/debug/lfem-fuzz.exe --target armor --iters 4000
-E:/lfem-build/target/debug/lfem-fuzz.exe --target armor --replay <样本.bin>
-```
-
-当前结果、已修复缺陷（Armor 多字节字符 panic）与每轮执行数据见 `docs/AUDIT.md` §6。
+密码学原语来自 RustCrypto（`aes-gcm`、`argon2`、`pbkdf2`、`rsa`、`p256`、`sha2`、`hmac`、`hkdf`、`zeroize` 等）。
 
 ---
 
-## 状态（如实说明）
+## 已知边界（如实声明）
 
-- 已完成并测试：核心库（94 单测，含 AES-128/192/256-GCM 容器口令 / RSA-OAEP + ECDH-P256 收件人 / 混合封装回环与篡改检测、WebAuthn 注册/断言校验与 PRF→KEK 派生、OpenPGP 统一策略与跨进程协作锁）、GnuPG 2.4 双向互操作（4）、平台层（10：凭据管理器 / DPAPI / 右键菜单 / 路径 / WebAuthn 原生封装与句柄兜底）、CLI 全子命令（7 个 exe 级集成测试）、GPUI 桌面壳（**设计规范系统** `docs/DESIGN_SYSTEM.md` + 令牌化主题/动效模块/统一组件库；P1 两栏骨架（左侧 232px 窄侧栏 4 持久入口 + 主任务区；参数渐进披露默认只露方式/格式、高级折叠按格式过滤；底部结果抽屉 `drawer_w()=760`；单屏引导 `GUIDE_STEPS=1`）+ 去蓝化（主执行按钮 `ACTION` 墨色实底、PRIMARY 只做焦点/链接/选中指示）+ 合并 32px 顶栏（P3 自 40px 降高）：品牌透明底图标（RUI4/RUI5：亮色 `assets/logo.png` 原色深蓝 / 暗色 `assets/logo_dark.png` 提亮变体，按主题切换）+ 5 个纯黑文字菜单 + Lucide 书本图标（仅名词解释目录）+ Lucide 三窗口按钮 + 窗口拖拽只认顶栏（RUI3：删整窗拖拽层，引导期间禁拖）+ 整体白底 + 暖纸面引导承诺条（空态与面板同色白底虚线框，RUI） + 居中窄卡弹窗（顶部居中大图标 / 居中标题 / 右上角唯一 × / 高度封顶 / 无 overflow_hidden 圆角修复）+ 弹窗族 + Windows 原生文件对话框 + `?` 名词解释 + 自动编号 + **硬件密钥（WebAuthn）注册 / 解锁 / 移除** + **P2 首批动效与原生手感**（声明式槽位 `Slot::{enter_rise, cue, select}`、循环只在长任务、可打断幽灵让位、浮层关闭焦点回触发控件、选中/打开态常显、口令错误一次性轻闪 1→0.65→1、密钥库错口令就近报错行、`reduce_motion` 不排帧）+ **P2 后续原生交互**（文件行右键菜单 + `Shift+F10`、行内克制、队列可逆删除撤销条、吊销密钥/清空日志具体对象确认弹窗、空态一句一入口）+ **P3 导航与落点改版**（侧栏「加解密」父项 + 加密/解密子项、密钥库/审计/日志去弹窗化为主面板常驻视图 `page_vault/page_audit/page_log`、侧栏可收起为 56px 纯图标窄栏并持久化 + 右下角设置图标、顶栏 32px、拖放全程反馈 `drag_hover` + `drag_over::<ExternalPaths>` 悬停高亮与「松开以添加 N 个文件」、清空日志统一确认路径；实机复核待人工，见 DESIGN_SYSTEM §7）+ **界面整改方案 v0.3.0（R01–R12）**（高级入口箭头按钮、口令弱/中/强三档与具体原因、固定「口令不写入磁盘」说明、参数取舍与弱组合提示、拖拽四态与队列按状态筛选、状态栏右段常驻高亮「本机运行 · 文件不上传」、设置弹窗只留外观偏好并草稿预览 + 应用/取消/恢复默认、关于页两列折叠与许可证全文、本地操作统一按钮形态；release 实机截图 `r3_*.png` 已核，真实系统拖拽待人工）+ **界面局部修复（RUI / RUI2 / RUI3 / RUI4）**（RUI：拖拽区去暖底改与主面板同色 `surface()`、默认/悬停/无效三态反馈行 + Ctrl+V 提示保留且不改原文案；**RUI2：侧栏底色亮 `#F9F9F9` / 暗 `#0F0F0F`、去掉「加解密」字样而加密 / 解密为一级选项、拖放区在主内容面板左右居中且去除拖拽框、表单卡 / 队列区 / 页面壳外框加宽为 2px**；高级参数折叠不变而表单卡限高 `PARAMS_MAX_H=320` 卡内滚动 + 右缘 4px 细滚动条 + 卡内滚轮中继、`FILE_PANE_MIN_H=232` 使展开后拖拽区仍留在视口内；release 实机截图 `r4_*.png` / `r5_*.png` 已核；**RUI3（2026-12-26）：菜单打开时铺 `#menu-backdrop` 透明遮罩——点面板外任意位置（左 / 右键）收起菜单并消费该次点击，顶栏触发器仍可切换、帮助与窗口按钮照常；删除整窗 `#window-drag-surface`，窗口拖拽只认顶栏品牌块与中部空白条，任意位置左键不再拖窗**，`r6_*.png` 已核；**RUI4（2026-12-26）：顶栏与首次引导头部的「LF」文字徽标换成用户提供的图片 Logo（`views::logo(20/40)` 走 `gpui::img` 渲染，不再有「LF」文字方块与 `action()` 实底）**，`r7_*.png` 已核；**RUI5（2026-12-26）：应用内图标改用用户提供的透明底图（`白色区域转透明底.png` → `assets/logo.png` 亮 / `assets/logo_dark.png` 暗，去掉原图白边并按主题自动选图），exe / 任务栏图标改用 `UI区域名称.png`（白底圆角方块）生成的 7 帧 `assets/icon.ico`——新增 `icon.rc` + `build.rs`（`embed-resource`，资源 ID 1，仅 Windows）内嵌进 `lfem-desktop.exe`，任务栏 / Alt+Tab / 资源管理器与窗口类图标一致**，`r8_*.png` 与桌面任务栏截图已核）；debug/release 均无控制台窗口、真实出窗；实测顶栏按钮最小化/最大化/还原/关闭、各菜单下拉展开与 Esc 逐层关闭、单屏引导「开始使用」/ `→` / `Esc` 跳过 → 写 onboarding.json → 二次启动不再弹出、帮助菜单「快速上手…」重看、Esc/Tab 逐层关闭、原生多选添加、口令/公钥/混合/OpenPGP 加解密、同名自动编号、密钥生成与查看、工具（签名/验签/摘要/Merkle/容器检查/信息）、密钥库全套、审计与日志；73 个单测 = 作业层 7（含 en-US 回环）+ 纯逻辑 3 + 对话框解析 1 + 引导/外观/语言/撤销解析 7 + WebAuthn 桌面集成 9 + 动效 7（含 `Leaving` 幽灵 / 可打断 `Slide` / 轻闪 `cue` 1→0.65→1 / 声明式 `Slot` 键 / 幽灵替换）+ 守卫 39（设计 37[含去蓝化 `action` 对比度与选中态不铺主色 2 条、P1 六条：每屏单一 Action / 暖纸面限用 / popover 共享令牌 / 侧栏与抽屉宽度令牌 / 暖纸面对比度 / 参数渐进披露、P2 首批五条：声明式槽位与视图层不散落 `with_animation` / 循环只在长任务 / 浮层关闭焦点回触发控件 / 口令错误轻闪与就近报错 / 主要命令有菜单或快捷键路径、P2 后续三条：文件行右键菜单与 `Shift+F10` / 破坏性分级与撤销 / 空态与引导精简、P3 一条：拖放悬停监听落点、R 系列四条：口令强度与参数取舍 / 外观与任务参数分离 / 拖拽四态与筛选及状态栏 / 关于页与可点击性统一、RUI/RUI2 一条：表单卡内滚动与侧栏一级选项（消息随 RUI2 更名 `form_scrolls_inside_and_sidebar_top_level_options`）；RUI3 断言并入 `overlays_return_focus_to_their_trigger`（菜单外部点击遮罩 / 顶栏拖拽限定）、RUI4/RUI5 两条：`brand_logo_uses_provided_image_asset`（透明底双变体 Logo 资源、按主题选图与两处挂载）、`exe_icon_is_embedded_from_provided_asset`（`build.rs` / `icon.rc` / 多尺寸 `.ico` 资源）] + 词条 2）（色值/字号/圆角/阴影/弹窗宽度 + 圆角恒等式 + 开关几何 + 亮暗双模对比度断言 + 图标为 Lucide 线性 SVG 掩码 / 无渐变 / 键位不绑 enter·space / 控件进 Tab 序列 / 集合与进度语义 + 单屏引导 Action 唯一））、模糊测试器（3 自检；修复 1 处真实 panic 后 3 个种子 12.46 万次执行 0 崩溃）。全量 `cargo test --workspace` **202 个测试通过**（桌面端 73 个单测含 39 项守卫、`lfem-i18n` 7 项词条一致性（含界面文案守卫 `ui_copy_stays_in_product_language`）；含 2026-12-24 安全审计 H-01/M-01/M-02/M-03 与 L-01～L-13 共 17 项修复的 29 个回归测试，见 `docs/SECURITY_AUDIT_2026-12-24.md`），`cargo check --workspace --all-targets` 零警告。
-- 已验证 release 构建：`cargo build --release -p lfem-cli -p lfem-fuzz -p lfem-desktop` 成功（`lfem.exe` 约 2.0 MB、`lfem-fuzz.exe` 约 1.7 MB、`lfem-desktop.exe` 约 15 MB），release 桌面端实测仅出现主窗口（无 Console），原生文件对话框、弹窗与加密流程正常。
-- WebAuthn 真机验证（2026-12-24，本机 API v9、平台认证器 `transport=16`）：**完整回环已走通**——探针 `register` → `assert`×2（`sign_count` 0→1→2，PRF 指纹 `0ccc7a6621288e54` 与注册一致）→ `--alt-salt` 换盐对照（PRF 指纹变为 `175f7d83b704734d`，证明断言 V9 字段与 `dwFlags=HMAC_SECRET_VALUES_FLAG` 原始盐生效）→ `delete`；桌面端 release「主口令解锁 → 注册硬件密钥 → 重启 → 用硬件密钥解锁」（`webauthn.json` `sign_count` 0→1、`vault.json` 出现 `w-a3a74e74[raw]:webauthn-prf`、审计 `vault.unlock {"via":"webauthn-prf","sign_count":1,"transport":16}`）。取消路径、未解锁/未绑定提示照旧成立。
-- 未完成 / 已知限制：系统 Windows Hello 弹窗在独立输入桌面，自动化脚本无法注入点击/PIN（`SetCursorPos` 返回 0、UIA 枚举不到按钮），真机验证依赖人工操作、无法自动回归；「移除硬件密钥」未在真机走成功样本（仅单测与失败路径）；**桌面端在 WebAuthn 成功后进程退出**原因未定（落盘与审计完整、无 panic/事件日志；取消路径实例存活 40+ 分钟、后台空闲实例存活 14+ 分钟 ⇒ 与后台/时长无关，只与成功路径相关）；桌面 UI 自动化测试、安装包/代码签名/自动更新、`cargo audit`/SBOM、`cargo-fuzz` 覆盖率引导目标。详见 `docs/AUDIT.md` §8。
+- **元数据**：容器头部可包含原始文件名、修改时间与大小（可省略）；密文长度与操作时间对旁观者可见。先压缩后加密不隐藏明文长度，存在类似 CRIME 的长度侧信道，整文件加密场景风险较低。
+- **OpenPGP 是子集**：仅 RSA（PKCS#1 v1.5 加密 + v4 签名）与 AES-CFB/MDC、ZIP；不支持 ECC/EdDSA、AEAD 包、v5/v6 密钥与 X.509/SMIME。生成的密钥为单一主密钥，私钥包 S2K 强度低于 Argon2id，长期使用建议导入 GnuPG 生成的密钥。
+- **锁与锚点是自愿型的**：Vault 与审计的跨进程锁能拒绝另一个 LFEM 实例的并发写入，但不是内核级强制锁；单机 Vault 锚点无法防整机回滚，高保证场景请把锚点外送。
+- **内存边界**：解锁后的主密钥/私钥存在于进程内存，`zeroize` 只能尽力清零已丢弃的缓冲区，无法对抗同用户调试权限或休眠转储；剪贴板与命令行参数中的口令可能被同机观察者获取（CLI 对明文口令会给出警告）。
+- **WebAuthn 依赖环境**：PRF 需要 Windows API ≥ v8，部分 Windows Hello 断言可能不返回 PRF 输出（此时会明确报错并提示改用口令或 OS KEK）；系统安全弹窗无法自动化注入，相关验证需人工完成。桌面端在 WebAuthn 成功解锁后的进程退出原因尚未定位，仍在排查。
+- **交付形态**：尚无安装包、代码签名与自动更新；未做 `cargo audit` / SBOM 归档；模糊测试尚未使用覆盖率引导（无 libFuzzer/Sanitizer Coverage 目标）。
+- **GUI 框架**：GPUI 0.3 上游 API 仍在快速演进；桌面壳自绘输入控件（光标、选区、UTF-16 索引、IME）在审计时应重点关注。
+
+完整清单见 [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) §7 与 [`docs/AUDIT.md`](docs/AUDIT.md) §8。
+
+---
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) | 资产与安全目标、信任边界、密钥层次、攻击者模型、威胁缓解对照、残余风险 |
+| [`docs/AUDIT.md`](docs/AUDIT.md) | 格式与密码学规格、平台层说明、测试矩阵、模糊测试结果、外部审计指引、版本兼容矩阵 |
+| [`docs/SECURITY_AUDIT_2026-12-24.md`](docs/SECURITY_AUDIT_2026-12-24.md) | 安全审计发现、修复记录与回归测试清单 |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | 桌面端设计系统：色彩/排版/间距/圆角/阴影/动效令牌、组件规范、无障碍与验收清单、39 条守卫对照 |
+| [`docs/I18N.md`](docs/I18N.md) | 多语言方案、词条规范、检测与回退链、词条守卫 |
+| [`docs/UI_REFRESH_PLAN.md`](docs/UI_REFRESH_PLAN.md) | 界面整改与迭代记录 |
+| [`apps/desktop/README.md`](apps/desktop/README.md) | 桌面端架构、构建步骤（GPUI 着色器预编译）、界面区域与交互说明 |
+
+## 项目状态
+
+- 版本 `0.3.0`，面向 Windows 10/11 x64；核心能力、CLI、桌面端与测试体系均已落地并通过验证。
+- `cargo test --workspace` **202 passed**；`cargo test -p lfem-desktop` **73 passed**（含 39 条守卫）；`cargo check --workspace --all-targets` 零警告。
+- 许可：MIT（见 `Cargo.toml` 的 `license` 字段）。
