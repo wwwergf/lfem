@@ -146,22 +146,6 @@ Dependency direction is clean: `lfem-core` makes no OS calls; platform differenc
 
 ## Getting started
 
-Requirements: **Windows 10/11 x64** and a stable Rust toolchain. The repo's `.cargo/config.toml` routes build artifacts to `E:/lfem-build` (a convention from the original author's machine); edit or remove that section to use the default `target/`.
-
-```bash
-# Build core + CLI + fuzzer + shader tool (the default set excludes the GPUI desktop app)
-cargo build --release
-
-# CLI artifacts
-E:/lfem-build/target/release/lfem.exe --help
-
-# Desktop app (precompile GPUI shaders first — see apps/desktop/README.md)
-cargo build --release -p lfem-desktop
-E:/lfem-build/target/release/lfem-desktop.exe
-```
-
-> The desktop exe/taskbar icon is compiled from `icon.rc` by `apps/desktop/build.rs` (the GNU toolchain needs `windres` on PATH; the MSVC toolchain needs `rc.exe`).
-
 ### CLI quick tour
 
 ```bash
