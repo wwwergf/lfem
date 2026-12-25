@@ -8,7 +8,7 @@
 | `zh-CN.txt` | 简体中文 | 默认 / 回退语言（`FALLBACK`） |
 | `en-US.txt` | English | 第二语言 |
 
-当前各 **847 条**。方案与接入细节见 [`docs/I18N.md`](../../../docs/I18N.md)。
+当前各 **857 条**。方案与接入细节见 [`docs/I18N.md`](../../../docs/I18N.md)。
 
 ## 格式
 
