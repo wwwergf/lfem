@@ -6,7 +6,8 @@
 //!   不关闭证书校验、不跟随到明文 HTTP；
 //! - 响应视为不可信输入：大小上限 [`MAX_BODY`]、UTF-8 校验、JSON 结构校验、字段长度上限、
 //!   `html_url` 只接受 `https://github.com/` 前缀（[`ReleaseInfo::page_url`]），任何异常都只返回错误；
-//! - 私有仓库需认证：可选 `Authorization: Bearer <token>`（Token 只允许可见 ASCII，拒绝 CR/LF 防头注入），
+//! - 公开仓库匿名即可（默认 `wwwergf/lfem` 自 v0.3.0 起公开）；也可以带可选 `Authorization: Bearer <token>`
+//!   （Token 只允许可见 ASCII，拒绝 CR/LF 防头注入）用于私有仓库或限流场景，
 //!   401/403/404 映射为 `Code::Auth`，由界面提示配置只读 Token；
 //! - 代理：优先读 `HTTPS_PROXY` / `https_proxy`（`host:port` 命名代理），否则用系统自动代理（`AUTOMATIC_PROXY`）。
 //!
@@ -112,7 +113,7 @@ pub fn parse_release_json(body: &str) -> Result<ReleaseInfo> {
     Ok(ReleaseInfo { tag, name, html_url, published_at, prerelease })
 }
 
-/// 非 2xx 状态映射：401/403/404 → `Code::Auth`（私有仓库、无权限、限流），其余 → `Code::Io`。
+/// 非 2xx 状态映射：401/403/404 → `Code::Auth`（不存在、无权限、私有仓库、限流），其余 → `Code::Io`。
 /// 详情带上 GitHub 的 `message` 字段（截断 200 字符）便于定位。
 pub fn status_error(status: u16, body: &str) -> AppError {
     let api_msg = serde_json::from_str::<Value>(body)
@@ -180,7 +181,7 @@ fn request_headers(token: Option<&str>) -> String {
 
 /// 查询 `repo` 的最新 Release（`GET https://api.github.com/repos/{repo}/releases/latest`）。
 ///
-/// `token`：可选只读 Token（私有仓库必需）；`user_agent`：GitHub API 要求的 User-Agent（如 `LFEM-Desktop/0.3.0`）。
+/// `token`：可选只读 Token（公开仓库可传 `None`，私有仓库或限流时使用）；`user_agent`：GitHub API 要求的 User-Agent（如 `LFEM-Desktop/0.3.0`）。
 pub fn latest_release(repo: &str, token: Option<&str>, user_agent: &str) -> Result<ReleaseInfo> {
     validate_repo(repo)?;
     if let Some(t) = token {

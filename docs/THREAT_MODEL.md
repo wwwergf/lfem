@@ -203,7 +203,7 @@ LFEM 不试图隐藏以下信息，使用时应默认它们会泄漏：
 9. **fuzz 覆盖的边界**：本轮 3 个种子、约 10 万次执行未再发现崩溃，但未使用覆盖率引导（无 Sanitizer Coverage / libFuzzer），不能证明不存在其它 panic；`crates/lfem-fuzz` 的语料与变异策略是公开的，欢迎外部用 `--replay` 扩充。
 10. **依赖安全**：未做 `cargo audit`/SBOM 归档；密码学原语来自 RustCrypto（`aes-gcm`、`argon2`、`pbkdf2`、`rsa`、`p256`、`sha2` 等），其正确性是信任假设之一。
 11. **WebAuthn 真机验证边界**：完整回环已于 2026-12-24 在本机（API v9、平台认证器）真机走通——探针 `register`/`assert`×2/`--alt-salt`/`delete` 与桌面端「注册 → 重启 → 用硬件密钥解锁」，含 PRF 32B → `webauthn-prf` 封套创建 → 解锁 → `sign_count` 写回（证据见 AUDIT.md §3.6）。**未覆盖/限制**：① 自动化环境无法向 Windows Hello 安全弹窗注入输入（独立输入桌面、光标锁死、UIA 枚举不到按钮），真机验证必须人工点「继续」+ PIN，无法做自动化回归；② **移除流程**未在真机走成功样本，仅单测与失败路径覆盖；③ 桌面端在 WebAuthn 成功后的进程退出原因未定（见 AUDIT.md §8 第 1 条）；④ PRF 需 Windows API ≥ v8，部分 Windows Hello 断言可能不返回 PRF 输出（此时界面提示改用主口令/OS KEK 解锁并写 `no-prf-output` 失败审计）。没有硬件密钥时可继续用口令/OS KEK 封套。
-12. **获取更新是唯一的网络面**：只做一次 HTTPS GET 并解析 JSON 元数据，不下载、不安装、不自动检查；主要风险是伪造响应给出假版本号或畸形 JSON（已由系统 TLS 校验、字段白名单、512 KiB 上限与纯函数单测约束），以及私有仓库 Token 放在环境变量中可被同机同用户进程读取（属用户信任域，Token 仅需只读 Contents 权限）。
+12. **获取更新是唯一的网络面**：只做一次 HTTPS GET 并解析 JSON 元数据，不下载、不安装、不自动检查；主要风险是伪造响应给出假版本号或畸形 JSON（已由系统 TLS 校验、字段白名单、512 KiB 上限与纯函数单测约束），以及可选 Token（`LFEM_GITHUB_TOKEN`，公开仓库无需）放在环境变量中可被同机同用户进程读取（属用户信任域，Token 仅需只读 Contents 权限）。
 
 ---
 

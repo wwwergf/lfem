@@ -420,7 +420,7 @@ pub enum UpdateState {
 /// 获取更新失败的分类（决定界面用哪条词条与提示）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateFail {
-    /// 401/403/404：私有仓库、不存在、限流或 Token 无效
+    /// 401/403/404：仓库不存在、访问受限、限流或 Token 无效
     Auth,
     /// 响应不是预期 JSON（字段缺失 / 非法）
     Parse,
@@ -437,7 +437,7 @@ pub(crate) fn update_repo() -> String {
         .unwrap_or_else(|| lfem_platform::update::DEFAULT_REPO.to_string())
 }
 
-/// 私有仓库查询用的只读 Token：`LFEM_GITHUB_TOKEN` 优先，其次 `GITHUB_TOKEN`；只被本次请求使用，不落盘、不进日志。
+/// 查询用的可选只读 Token（公开仓库无需，私有 / 限流时使用）：`LFEM_GITHUB_TOKEN` 优先，其次 `GITHUB_TOKEN`；只被本次请求使用，不落盘、不进日志。
 fn update_token() -> Option<String> {
     ["LFEM_GITHUB_TOKEN", "GITHUB_TOKEN"]
         .iter()
