@@ -43,7 +43,8 @@
                                               │
                      ┌────────────────────────▼─────────────────────────┐
                      │  lfem-platform：路径、Windows 凭据管理器、DPAPI、 │
-                     │  右键菜单、原生 WebAuthn（webauthn.dll）          │
+                     │  右键菜单、原生 WebAuthn（webauthn.dll）、         │
+                     │  更新查询（winhttp.dll，唯一联网出口）             │
                      │  （全部 Windows API 集中在此）                    │
                      └────────────────────────┬─────────────────────────┘
                                               │
@@ -55,6 +56,7 @@
 1. 依赖方向严格单向：`cli/desktop → core + platform → OS`；`core` 不含任何 OS 调用（便于审计与跨平台测试）。
 2. 所有**不可信输入**都穿过 `lfem-core` 的解析入口：容器头与分块、Armor 文本、OpenPGP 包/报文、密钥块、Vault JSON、审计 JSONL、CBOR / COSE / authenticatorData。它们只允许返回 `Ok` 或 `Err`，不得 panic（由 `lfem-fuzz` 持续验证，见 AUDIT.md §6）。
 3. 信任根只存在于 OS 或硬件认证器：Windows 凭据管理器（当前用户登录凭据保护）、DPAPI（用户+机器绑定）、WebAuthn PRF（认证器内派生）。
+4. **网络**：唯一出站连接在 `lfem-platform::update`（WinHTTP），且只在用户于「关于 → 更新 → 获取更新」点击后发起；目标固定 `https://api.github.com/repos/{repo}/releases/latest`。启动、加解密、Vault、审计、CLI 均无网络调用。
 
 ---
 
@@ -113,6 +115,15 @@
 - **错误码区分**：容器 / Vault / 审计中「合法但本程序这一代不支持」的版本、算法、模式、压缩标识与旧代际魔数统一返回 `E_UNSUPPORTED`；「结构损坏、被篡改、字段越界」仍返回 `E_FORMAT`。详细矩阵见 `AUDIT.md` §10。
 - **防不住的**：拥有写权限的人可以把日志**截断**（只保留前缀）或整文件删除/回滚。LFEM 的应对是「外部锚定」：`vault anchor` 把此刻的 `{entries, head_hash}` 写入 Vault（且不可回退）。审计者只要持有任意一次导出的锚点，就能发现日志比锚点短或头哈希不符。**锚点本身若只存在同一台机器上，整机回滚仍不可防**——高保证场景需把锚点抄送到外部（打印、邮件、工单、另一台机器）。
 
+### 3.5 获取更新（唯一网络出口）
+
+- **触发**：仅桌面端关于页「获取更新」按钮（`LfemApp::about_check_update`）；同一时刻最多一个工作线程调用 `lfem_platform::update::latest_release`，结果经 channel 回到 `on_tick` 更新状态机。CLI、核心库与桌面端其它路径均不发起网络请求。
+- **请求**：`GET https://api.github.com/repos/wwwergf/lfem/releases/latest`（`LFEM_UPDATE_REPO` 可覆盖仓库名，经 `validate_repo` 限为 `owner/name` 字符集）；请求头 `Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、User-Agent `LFEM-Desktop/{版本}`；可选 `Authorization: Bearer <token>`（`LFEM_GITHUB_TOKEN` 优先、其次 `GITHUB_TOKEN`，仅 ASCII 可见字符、拒绝 CR/LF 防头注入；不落盘、不进日志）。
+- **传输**：WinHTTP，`WINHTTP_FLAG_SECURE` + 系统 TLS 证书校验（不关闭校验、不降级到 HTTP）；超时 5/8/8/15 s；优先 `HTTPS_PROXY` 命名代理，否则系统自动代理（`AUTOMATIC_PROXY`）。
+- **响应**：视为不可信输入——上限 `MAX_BODY = 512 KiB`，UTF-8 校验，`serde_json` 解析后只取 `tag_name` / `name` / `html_url` / `published_at` / `prerelease`；`tag_name` 必填、≤128 字符且无控制字符；`html_url` 仅在 `https://github.com/` 前缀时用于「查看 Release」按钮，否则退回仓库 Releases 页（`ReleaseInfo::page_url`）；非 200 按状态码分类（401/403/404 → `Code::Auth`，其余 → `Code::Io`），任何异常只返回错误不 panic。
+- **版本比较**：`version_is_newer` 只比较「主.次.修订」三元组与预发布后缀；无法解析的 tag（如 `jq-1.8.2`）视为「已是最新」，不误报可更新。
+- **不做的**：不下载、不落盘、不解压、不执行任何下载物；无自动检查、无后台轮询、无遥测。
+
 ---
 
 ## 4. 攻击者模型
@@ -126,6 +137,7 @@
 | A5 | 设备丢失/被盗，且屏幕锁定或用户已退出 | 捡到已锁定的笔记本 |
 | B1 | 恶意或失陷的收件人/发件人 | 拿到私钥的对方伪造签名、篡改再加密 |
 | B2 | 供应链/构建环境 | 依赖被投毒、构建产物被替换 |
+| B3 | 网络中间人 / 伪造更新响应 | 仅在获取更新时：劫持 DNS/代理、返回伪造 Release JSON 或恶意链接 |
 
 明确不在范围内：OS 内核/固件/虚拟化层被控；针对 Rust 编译器或密码库实现的物理侧信道（功耗、缓存计时）攻击；对端 GPG 实现的漏洞；用户自愿把明文/口令贴到不安全渠道。
 
@@ -155,7 +167,8 @@
 | 审计日志被截断/回滚 | A2 | 外部锚定（计入 Vault、不可回退）；锚点需外送才防整机回滚 | `vault` 锚定单测、`cli` 测试 |
 | 断言重放/克隆认证器 | A4 / B1 | challenge 随机、origin 精确匹配、sign_count 不回退、UP/UV 策略；桌面端断言后校验平台返回的凭证 ID 等于记录 ID 并写回 `sign_count` | `webauthn` 7 个单测（core）+ 桌面 `webauthn.rs` 8 个单测 |
 | 恶意/畸形 WebAuthn 响应（改 clientData、换凭证、PRF 缺失） | A2 / A3 | 注册与断言都先校验 clientDataJSON（type/challenge/origin/crossOrigin）再走签名校验；凭证 ID 必须一致；无 PRF 输出时报错且不改 Vault；平台层对错误名做白名单映射 | 上述单测 + `fuzz cbor/cose/authdata` |
-| 右键菜单劫持/残留 | 安装/卸载 | 只写 `HKCU\Software\Classes`，无需管理员；`menu status/uninstall` 可核对和完整删除；安装记录 exe 绝对路径 | `platform` 10 个单测（含 WebAuthn 5 个）、`cli menu_install_status_uninstall…`（隔离注册表根） |
+| 获取更新被伪造 / 响应畸形 / 头注入 | B3、A3 | WinHTTP 系统 TLS 证书校验（不关闭、不降 HTTP）；只解析 JSON 元数据、不执行内容；响应 ≤512 KiB；`tag_name` 必备且限长；链接只接受 `https://github.com/` 前缀；仓库名与 Token 走白名单字符校验（拒绝 CR/LF） | `platform` update 5 个单测、实机 `r10*` 截图（404 / 新版本 / 已是最新三态） |
+| 右键菜单劫持/残留 | 安装/卸载 | 只写 `HKCU\Software\Classes`，无需管理员；`menu status/uninstall` 可核对和完整删除；安装记录 exe 绝对路径 | `platform` 15 个单测（含 WebAuthn 5 个、更新检查 5 个）、`cli menu_install_status_uninstall…`（隔离注册表根） |
 | 释放构建缺着色器等打包问题 | 构建 | 着色器预编译到 E 盘并由 `GPUI_SHADERS_DIR` 注入 | `apps/desktop/README.md` |
 
 ---
@@ -173,6 +186,7 @@ LFEM 不试图隐藏以下信息，使用时应默认它们会泄漏：
 | Vault JSON | 封套列表（类型/标签/KDF 描述）、条目 id/名称/类别/创建时间/状态、`generation`、`auto_lock_secs`、审计锚点 |
 | `webauthn.json` | 凭证 ID、COSE 公钥、AAGUID、签名计数器、`prf_enabled`、API 版本、传输方式、创建/更新时间（全部为公开信息，不含 PRF 输出/KEK/私钥；M-03 起整体 DPAPI 加密 + 完整性保护，篡改即解密失败） |
 | 审计日志 | 时间、事件名、操作者、明细 JSON（不含口令/密钥材料，但含密钥名称、id 等业务信息） |
+| 获取更新请求 | 仅在用户点击时发生：目标主机 `api.github.com`、仓库名、User-Agent（含版本号）、本机出口 IP；若配置 `LFEM_GITHUB_TOKEN` 则请求头携带该 Token（HTTPS 加密）；不发送任何本地文件、口令或密钥 |
 
 ---
 
@@ -184,11 +198,12 @@ LFEM 不试图隐藏以下信息，使用时应默认它们会泄漏：
 4. **Vault/审计的协作锁是自愿型**：自 L-04 修复起，`Vault::save` 与 `AuditLog::append_at` 使用同目录 `.{fname}.lfem-lock` 协作锁（`create_new` 独占创建 + pid-random token + 30s stale 回收），并在持锁期间比对 `saved_generation` / 磁盘链头，可检出并拒绝其他 LFEM 实例的并发写入；但它不是强制内核锁，若外部进程直接改写文件或绕过 LFEM 删除锁文件，仍可造成回滚，整机回滚还需离线/远程锚点。
 5. **锁定只是内存层面**：解锁后的主密钥/私钥存在进程内存，`zeroize` 只能尽力清零被丢弃的缓冲区，无法保证已换页/已复制到别处的副本；A4 级攻击者（同用户调试权限、休眠转储）可以读取。
 6. **口令/明文可经界面、剪贴板或 argv 泄漏**：桌面壳的输入框掩码只防肩窥；复制到剪贴板的内容由 OS 剪贴板管理，LFEM 不自动清除。CLI 仍允许 `--passphrase <值>` 与 `vault get-key --stdout`（L-05/L-07 修复后均给 stderr 安全警告，get-key 默认改为 `--out <文件>` 并强制审计），同机观察者/进程审计系统可能捕获命令行与 stdout。`LFEM_HOME` 覆盖配置目录时同样提示其信任含义（L-09）。
-7. **GPUI 桌面壳的成熟度**：0.3 版本上游 API 仍快速变动；当前未做 release 签名、安装包、自动更新；无 WebView、无 JS 运行时（因此不存在 XSS/网页沙箱面），但原生壳自身的输入控件（`text_input.rs`）是自实现的，审计时应重点看光标/选区/UTF-16 索引换算与 IME 路径。
+7. **GPUI 桌面壳的成熟度**：0.3 版本上游 API 仍快速变动；当前未做 release 签名、安装包、自动更新（仅关于页手动「获取更新」查询最新 Release 版本号，不下载也不安装）；无 WebView、无 JS 运行时（因此不存在 XSS/网页沙箱面），但原生壳自身的输入控件（`text_input.rs`）是自实现的，审计时应重点看光标/选区/UTF-16 索引换算与 IME 路径。
 8. **审计链没有内置远程见证**：单机锚定只能防截断后「不更新锚点」以外的简单删除；整机回滚需离线/远程锚点，LFEM 提供锚点读写原语但不替你外送。
 9. **fuzz 覆盖的边界**：本轮 3 个种子、约 10 万次执行未再发现崩溃，但未使用覆盖率引导（无 Sanitizer Coverage / libFuzzer），不能证明不存在其它 panic；`crates/lfem-fuzz` 的语料与变异策略是公开的，欢迎外部用 `--replay` 扩充。
 10. **依赖安全**：未做 `cargo audit`/SBOM 归档；密码学原语来自 RustCrypto（`aes-gcm`、`argon2`、`pbkdf2`、`rsa`、`p256`、`sha2` 等），其正确性是信任假设之一。
 11. **WebAuthn 真机验证边界**：完整回环已于 2026-12-24 在本机（API v9、平台认证器）真机走通——探针 `register`/`assert`×2/`--alt-salt`/`delete` 与桌面端「注册 → 重启 → 用硬件密钥解锁」，含 PRF 32B → `webauthn-prf` 封套创建 → 解锁 → `sign_count` 写回（证据见 AUDIT.md §3.6）。**未覆盖/限制**：① 自动化环境无法向 Windows Hello 安全弹窗注入输入（独立输入桌面、光标锁死、UIA 枚举不到按钮），真机验证必须人工点「继续」+ PIN，无法做自动化回归；② **移除流程**未在真机走成功样本，仅单测与失败路径覆盖；③ 桌面端在 WebAuthn 成功后的进程退出原因未定（见 AUDIT.md §8 第 1 条）；④ PRF 需 Windows API ≥ v8，部分 Windows Hello 断言可能不返回 PRF 输出（此时界面提示改用主口令/OS KEK 解锁并写 `no-prf-output` 失败审计）。没有硬件密钥时可继续用口令/OS KEK 封套。
+12. **获取更新是唯一的网络面**：只做一次 HTTPS GET 并解析 JSON 元数据，不下载、不安装、不自动检查；主要风险是伪造响应给出假版本号或畸形 JSON（已由系统 TLS 校验、字段白名单、512 KiB 上限与纯函数单测约束），以及私有仓库 Token 放在环境变量中可被同机同用户进程读取（属用户信任域，Token 仅需只读 Contents 权限）。
 
 ---
 
@@ -200,3 +215,4 @@ LFEM 不试图隐藏以下信息，使用时应默认它们会泄漏：
 - 解析面：无 WebView、无 JS 运行时；解析器为内存安全 Rust，经 `lfem-fuzz` 持续测试。
 - 审计日志：独立 JSONL 文件 + 哈希链 + Vault 锚定（仍非防截断的终极方案）。
 - 压缩/加密顺序：压缩后加密（残余风险见 §7.1）。
+- 网络出口：唯一联网点是用户主动触发的更新查询（`lfem-platform::update`，WinHTTP + 系统 TLS）；无遥测、无自动检查、无后台轮询（见 §3.5）。
