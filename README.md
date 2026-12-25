@@ -144,21 +144,6 @@ Vault 不直接保存「用口令加密的私钥」，而是用一把只在解�
 
 ## 快速开始
 
-环境要求：**Windows 10/11 x64**、Rust 稳定版工具链。仓库的 `.cargo/config.toml` 将构建产物统一放到 `E:/lfem-build`（原作者机器约定），可自行修改或删除该段以使用默认 `target/`。
-
-```bash
-# 构建核心 + CLI + fuzz + 着色器工具（默认集合不含 GPUI 桌面端）
-cargo build --release
-
-# CLI 产物
-E:/lfem-build/target/release/lfem.exe --help
-
-# 桌面端（首次请按 apps/desktop/README.md 预编译 GPUI 着色器）
-cargo build --release -p lfem-desktop
-E:/lfem-build/target/release/lfem-desktop.exe
-```
-
-> 桌面端 exe / 任务栏图标由 `apps/desktop/build.rs` 编译 `icon.rc` 内嵌（GNU 工具链需 PATH 中有 `windres`，MSVC 工具链需 `rc.exe`）。
 
 ### 命令行速览
 
